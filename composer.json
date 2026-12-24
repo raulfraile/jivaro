@@ -35,10 +35,7 @@
     "bin": ["bin/jivaro"],
     "scripts": {
         "test": "phpunit",
-        "analyse": [
-            "phpstan analyse",
-            "phpstan analyse --configuration=phpstan-tests.neon.dist"
-        ],
+        "analyse": "phpstan analyse",
         "cs": "php-cs-fixer check --diff",
         "cs-fix": "php-cs-fixer fix"
     },

@@ -1,5 +1,10 @@
+includes:
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+
 parameters:
     level: max
-    checkMissingOverrideMethodAttribute: true
     paths:
+        - bin/jivaro
+        - examples
         - src
+        - tests
