@@ -38,7 +38,9 @@ final class HtmlTest extends TestCase
         yield 'noscript' => ['<noscript><!-- </noscript>  a', '<noscript><!-- </noscript> a'];
         yield 'styles' => ['<style> a { top: 0 } </style>', '<style>a{top:0}</style>'];
         yield 'scripts' => ['<script> a ( "<b>" ) </script><script type="module"> a ( ) </script>', '<script>a("<b>")</script><script type="module">a()</script>'];
-        yield 'data' => ['<script type="application/json"> { "a" : 1 } </script>', '<script type="application/json"> { "a" : 1 } </script>'];
+        yield 'data' => ['<script type="application/json"> { "a" : 1 } </script>', '<script type="application/json">{"a":1}</script>'];
+        yield 'templates' => ['<script type="text/template"> { "a" : 1 } </script>', '<script type="text/template"> { "a" : 1 } </script>'];
+        yield 'wrong data' => ['<script type="application/ld+json"> { a } </script>', '<script type="application/ld+json"> { a } </script>'];
         yield 'wrong scripts' => ['<script> a ( </script> b', '<script> a ( </script> b'];
         yield 'scripts in comments' => ['<script><!-- a ( ) //--></script>  b', '<script><!-- a ( ) //--></script> b'];
         yield 'nested scripts' => ['<script><!-- <script> </script>  a --></script>  b', '<script><!-- <script> </script>  a --></script> b'];

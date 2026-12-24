@@ -9,6 +9,7 @@ use Jivaro\Exception\FileNotFoundException;
 use Jivaro\Exception\SyntaxException;
 use Jivaro\Exception\UnsupportedException;
 use Jivaro\Exception\WriteException;
+use Jivaro\Minifier;
 use PHPUnit\Framework\TestCase;
 
 final class BundleTest extends TestCase
@@ -142,6 +143,16 @@ final class BundleTest extends TestCase
             $bundle->withEmbeddedFiles()->minify()->code,
         );
         self::assertStringNotContainsString('data:', $bundle->withEmbeddedFiles(10)->minify()->code);
+    }
+
+    public function testEmbeddedSvgIsMinified(): void
+    {
+        $bundle = Bundle::css(self::FILES)->withString('a{background:url(img/icon.svg)}')->withEmbeddedFiles();
+        $uri = static fn(string $svg): string => 'a{background:url(data:image/svg+xml;base64,'.base64_encode($svg).')}';
+        $svg = (string) file_get_contents(self::FILES.'/img/icon.svg');
+
+        self::assertSame($uri(Minifier::svg($svg)), $bundle->minify()->code);
+        self::assertSame($uri($svg), $bundle->combine()->code);
     }
 
     public function testSaveAdaptsUrls(): void

@@ -40,6 +40,8 @@ final class Minifier
         'application/x-javascript', 'text/x-javascript',
     ];
 
+    private const string JSON_TYPES = '~^(?:(?:application|text)/json|application/[a-z0-9.\-]+\+json|importmap|speculationrules)$~D';
+
     private string $output = '';
 
     private int $offset = 0;
@@ -216,6 +218,7 @@ final class Minifier
                 $minified = match (true) {
                     'style' === $name && in_array($type, ['', 'text/css'], true) => CodeMinifier::css($contents),
                     'script' === $name && !isset($attributes['src']) && in_array($type, self::JAVASCRIPT_TYPES, true) => CodeMinifier::js($contents),
+                    'script' === $name && 1 === preg_match(self::JSON_TYPES, $type) => CodeMinifier::json($contents),
                     default => $contents,
                 };
 

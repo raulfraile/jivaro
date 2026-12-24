@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Jivaro\Css;
 
+use Jivaro\Exception\JivaroException;
 use Jivaro\Files;
+use Jivaro\Minifier;
 use Jivaro\Path;
 
 /**
@@ -37,9 +39,9 @@ final class UrlRewriter
      *
      * @return list<Token>
      */
-    public static function embed(array $tokens, Files $files, int $maxBytes): array
+    public static function embed(array $tokens, Files $files, int $maxBytes, bool $minifySvg): array
     {
-        return self::replace($tokens, static function (string $url, Token $token, bool $isImport) use ($files, $maxBytes): ?string {
+        return self::replace($tokens, static function (string $url, Token $token, bool $isImport) use ($files, $maxBytes, $minifySvg): ?string {
             $path = self::path($url);
             $mimeType = self::MIME_TYPES[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? null;
 
@@ -49,9 +51,19 @@ final class UrlRewriter
 
             $contents = Path::read($files->locate($path, $token->source));
 
-            return strlen($contents) > $maxBytes
-                ? null
-                : 'data:'.$mimeType.';base64,'.base64_encode($contents).strstr($url, '#');
+            if (strlen($contents) > $maxBytes) {
+                return null;
+            }
+
+            if ($minifySvg && 'image/svg+xml' === $mimeType) {
+                try {
+                    $contents = Minifier::svg($contents);
+                } catch (JivaroException) {
+                    // It is embedded as it is
+                }
+            }
+
+            return 'data:'.$mimeType.';base64,'.base64_encode($contents).strstr($url, '#');
         });
     }
 

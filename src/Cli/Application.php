@@ -18,25 +18,35 @@ use Jivaro\Result;
 final readonly class Application
 {
     private const string HELP = <<<'TEXT'
-        Minifies and combines CSS and JavaScript, and minifies HTML.
+        Minifies and combines CSS and JavaScript, and minifies HTML, SVG and JSON.
 
         Usage: jivaro [options] [file...]
 
         Without files, it reads the standard input.
 
           -o, --output=FILE    Save the result in a file, instead of printing it
-          --type=TYPE          css, js or html. By default, the extension of the first file
+          --type=TYPE          css, js, html, svg or json. By default, the extension of the file
           --source-map         Save a source map next to the output file
           --no-minify          Only combine the files
           --imports            CSS: replace the imports of local files with their contents
           --embed[=BYTES]      CSS: embed images and fonts, up to a size (8192 by default)
           --root=DIR           CSS: directory with all the imported and embedded files
           --keep-comments      HTML: do not remove comments
+          --keep-metadata      SVG: do not remove the data of design programs
           -h, --help           Show this help
 
         TEXT;
 
-    private const array FLAGS = ['source-map', 'no-minify', 'imports', 'embed', 'keep-comments', 'help'];
+    private const array FLAGS = ['source-map', 'no-minify', 'imports', 'embed', 'keep-comments', 'keep-metadata', 'help'];
+    private const array EXTENSIONS = [
+        'cjs' => 'js',
+        'geojson' => 'json',
+        'htm' => 'html',
+        'jsonld' => 'json',
+        'map' => 'json',
+        'mjs' => 'js',
+        'webmanifest' => 'json',
+    ];
     private const array WITH_VALUE = ['output', 'type', 'root'];
 
     /**
@@ -127,12 +137,14 @@ final readonly class Application
     private function process(array $options, array $files): void
     {
         $type = strtolower($options['type'] ?? pathinfo($files[0] ?? '', PATHINFO_EXTENSION));
-        $type = ['mjs' => 'js', 'cjs' => 'js', 'htm' => 'html'][$type] ?? $type;
+        $type = self::EXTENSIONS[$type] ?? $type;
         $allowed = match ($type) {
             'css' => ['source-map', 'no-minify', 'imports', 'embed', 'root'],
             'js' => ['source-map', 'no-minify'],
             'html' => ['keep-comments'],
-            default => throw new UsageException('Use --type with css, js or html.'),
+            'svg' => ['keep-metadata'],
+            'json' => [],
+            default => throw new UsageException('Use --type with css, js, html, svg or json.'),
         };
 
         foreach (array_keys($options) as $option) {
@@ -145,17 +157,22 @@ final readonly class Application
             throw new UsageException('The option --source-map needs --output.');
         }
 
-        if ('html' === $type) {
+        if (!in_array($type, ['css', 'js'], true)) {
             if (count($files) > 1) {
-                throw new UsageException('HTML files can\'t be combined.');
+                throw new UsageException(sprintf('%s files can\'t be combined.', strtoupper($type)));
             }
 
-            $html = Minifier::html($this->read($files[0] ?? '-'), isset($options['keep-comments']));
+            $code = $this->read($files[0] ?? '-');
+            $code = match ($type) {
+                'html' => Minifier::html($code, isset($options['keep-comments'])),
+                'svg' => Minifier::svg($code, isset($options['keep-metadata'])),
+                'json' => Minifier::json($code),
+            };
 
-            if (!isset($options['output'])) {
-                fwrite($this->output, $html);
+            if (isset($options['output'])) {
+                Path::write($options['output'], $code);
             } else {
-                Path::write($options['output'], $html);
+                fwrite($this->output, $code);
             }
 
             return;

@@ -53,7 +53,7 @@ final readonly class CssBundle
     }
 
     /**
-     * Replaces the addresses of local images and fonts with data URIs.
+     * Replaces the addresses of local images and fonts with data URIs. SVG images are minified too, by minify().
      *
      * @param int $maxBytes Larger files are not embedded
      */
@@ -67,7 +67,7 @@ final readonly class CssBundle
      */
     public function minify(): Result
     {
-        return $this->process(Printer::minify(...));
+        return $this->process(Printer::minify(...), true);
     }
 
     /**
@@ -77,7 +77,7 @@ final readonly class CssBundle
      */
     public function combine(): Result
     {
-        return $this->process(static fn(array $tokens, Output $output) => $output->writeTokens($tokens));
+        return $this->process(static fn(array $tokens, Output $output) => $output->writeTokens($tokens), false);
     }
 
     private function withSource(Source $source): self
@@ -88,12 +88,12 @@ final readonly class CssBundle
     /**
      * @param \Closure(list<Token>, Output): void $print
      */
-    private function process(\Closure $print): Result
+    private function process(\Closure $print, bool $minifySvg): Result
     {
         $tokens = $this->tokens();
 
         if (null !== $this->maxEmbeddedBytes) {
-            $tokens = UrlRewriter::embed($tokens, $this->files, $this->maxEmbeddedBytes);
+            $tokens = UrlRewriter::embed($tokens, $this->files, $this->maxEmbeddedBytes, $minifySvg);
         }
 
         $default = $this->sources[0]->directory ?? $this->files->root;

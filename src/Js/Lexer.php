@@ -115,7 +115,9 @@ final class Lexer
             }
 
             if (1 !== preg_match(self::PATTERN, $code, $match, 0, $this->offset) || !isset($match['MARK'])) {
-                throw $this->error(PREG_NO_ERROR === preg_last_error() ? sprintf('Unexpected "%s"', $character) : preg_last_error_msg());
+                throw PREG_NO_ERROR === preg_last_error()
+                    ? SyntaxException::unexpected($this->source, $this->offset)
+                    : $this->error(preg_last_error_msg());
             }
 
             $type = $types[$match['MARK']];

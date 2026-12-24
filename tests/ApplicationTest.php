@@ -23,6 +23,9 @@ final class ApplicationTest extends TestCase
         yield 'without minifying' => [['--type', 'js', '--no-minify'], 'a ( )', 'a ( )'];
         yield 'HTML' => [['--type=html'], '<p  a>  <!-- b -->', '<p a> '];
         yield 'HTML with comments' => [['--type=html', '--keep-comments'], '<!-- b -->', '<!-- b -->'];
+        yield 'JSON' => [['--type=json'], '{ "a" : 1 }', '{"a":1}'];
+        yield 'SVG' => [['--type=svg'], '<svg> <metadata/> </svg>', '<svg/>'];
+        yield 'SVG with metadata' => [['--type=svg', '--keep-metadata'], '<svg> <metadata/> </svg>', '<svg><metadata/></svg>'];
         yield 'imports' => [['--type=css', '--imports', '--root='.self::FILES], '@import "imports/base.css";', 'body{margin:0}'];
         yield 'embed' => [['--type=css', '--embed=1', '--root', self::FILES], 'a { background: url(img/dot.gif) }', 'a{background:url(img/dot.gif)}'];
     }
@@ -70,6 +73,7 @@ final class ApplicationTest extends TestCase
         yield 'option of other type' => [['--type=js', '--imports'], 2, '--imports can\'t be used with js'];
         yield 'source map without file' => [['--type=js', '--source-map'], 2, '--source-map needs --output'];
         yield 'several HTML files' => [['a.html', 'b.html'], 2, 'can\'t be combined'];
+        yield 'several JSON files' => [['a.webmanifest', 'b.json'], 2, 'JSON files can\'t be combined'];
         yield 'wrong size' => [['--type=css', '--embed=a'], 2, 'must be a number'];
     }
 

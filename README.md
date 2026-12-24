@@ -1,6 +1,6 @@
 # Jivaro
 
-PHP library to minify, combine and embed CSS and JavaScript, and to minify HTML.
+PHP library to minify, combine and embed CSS and JavaScript, and to minify HTML, SVG and JSON.
 
 - Reads the code as browsers do, instead of using search and replace
 - Combines files, with source maps
@@ -25,6 +25,8 @@ use Jivaro\Minifier;
 echo Minifier::css('a { color: #ffffff; }');  // a{color:#fff}
 echo Minifier::js($js);
 echo Minifier::html($html);
+echo Minifier::svg($svg);
+echo Minifier::json($json);
 
 Bundle::css(root: 'assets')
     ->withFile('assets/base.css')
@@ -46,8 +48,8 @@ See the [documentation](doc/usage.md) and the [examples](examples). If you used 
 
 ## What it does not do
 
-Jivaro only makes changes that keep the behaviour of the code. It does not rename variables, remove unused code or merge
-CSS rules, so tools such as terser or cssnano generate smaller files. These are some results:
+Jivaro only makes changes that keep the behaviour of the code. It does not rename variables, remove unused code, merge
+CSS rules or simplify shapes, so tools such as terser, cssnano or SVGO generate smaller files. These are some results:
 
 | File | Original | Minified |
 |---|---|---|

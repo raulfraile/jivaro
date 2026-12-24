@@ -2,7 +2,8 @@
 
 ## Strings
 
-`Jivaro\Minifier` has three static methods, which receive and return strings: `css()`, `js()` and `html()`.
+`Jivaro\Minifier` has static methods that receive and return strings: `css()`, `js()`, `html()`, `svg()` and
+`json()`.
 
 ## Bundles
 
@@ -76,18 +77,35 @@ Comments and unneeded spaces are removed. Line breaks are kept if they could be 
 
 ## HTML
 
-Comments are removed, and consecutive spaces are replaced with one. The CSS and JavaScript of `<style>` and `<script>`
-are minified too, unless they have errors.
+Comments are removed, and consecutive spaces are replaced with one. The CSS, JavaScript and JSON of `<style>` and
+`<script>` are minified too, unless they have errors.
 
 - Spaces are not changed in `<pre>`, `<textarea>` and elements with `white-space` in their attribute `style`. Jivaro does
   not know if your stylesheets use `white-space` in other elements.
 - Conditional comments are kept. If you use a framework that needs the other ones, such as Vue, React or Livewire, use
   `Minifier::html($html, keepComments: true)`.
 
+## SVG
+
+Comments, unneeded spaces and the data that design programs such as Inkscape or Illustrator add are removed. `<metadata>`
+is removed too, unless it mentions a license, copyright or rights. Images look the same: coordinates are not rounded, and
+elements and identifiers are kept.
+
+The data of design programs is kept if the file has scripts, or styles with selectors that depend on other elements. If
+the scripts or styles of your page use it, for example the names of Inkscape layers, use
+`Minifier::svg($svg, keepMetadata: true)`.
+
+The file must be valid XML, in UTF-8. SVG images embedded in CSS are minified too.
+
+## JSON
+
+Only spaces are removed, so large numbers and repeated keys are not changed. The code is validated, and comments are not
+allowed.
+
 ## Preserved comments
 
-In CSS and JavaScript, comments that start with `/*!` or contain `@license` or `@preserve` are kept. In HTML, the ones
-that start with `<!--!`.
+In CSS and JavaScript, comments that start with `/*!` or contain `@license` or `@preserve` are kept. In HTML and SVG, the
+ones that start with `<!--!`.
 
 ## Errors
 
@@ -111,12 +129,13 @@ Without files, it reads the standard input. `-` also means the standard input.
 | Option | Description |
 |---|---|
 | `-o`, `--output=FILE` | Save the result in a file, instead of printing it |
-| `--type=TYPE` | `css`, `js` or `html`. By default, the extension of the first file |
+| `--type=TYPE` | `css`, `js`, `html`, `svg` or `json`. By default, the extension of the first file |
 | `--source-map` | Save a source map next to the output file |
 | `--no-minify` | Only combine the files |
 | `--imports` | CSS: replace the imports of local files with their contents |
 | `--embed[=BYTES]` | CSS: embed images and fonts, up to a size |
 | `--root=DIR` | CSS: directory with all the imported and embedded files |
 | `--keep-comments` | HTML: do not remove comments |
+| `--keep-metadata` | SVG: do not remove the data of design programs |
 
 The exit code is 1 if the code can't be processed, and 2 if the options are wrong.

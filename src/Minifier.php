@@ -32,7 +32,30 @@ final class Minifier
     }
 
     /**
-     * Also minifies the CSS and JavaScript of the elements <style> and <script>, unless they have errors.
+     * Removes only spaces, so numbers and repeated keys are not changed.
+     *
+     * @throws Exception\SyntaxException
+     */
+    public static function json(string $json): string
+    {
+        return Json\Minifier::minify(new Source($json));
+    }
+
+    /**
+     * Shapes are not changed.
+     *
+     * @param bool $keepMetadata Whether to keep the elements and attributes of design programs, such as Inkscape
+     *
+     * @throws Exception\SyntaxException
+     * @throws Exception\UnsupportedException
+     */
+    public static function svg(string $svg, bool $keepMetadata = false): string
+    {
+        return Svg\Minifier::minify(new Source($svg), $keepMetadata);
+    }
+
+    /**
+     * Also minifies the CSS, JavaScript and JSON of the elements <style> and <script>, unless they have errors.
      *
      * @param bool $keepComments Some JavaScript frameworks use comments as markers
      */

@@ -7,7 +7,7 @@ See the [upgrade guide](UPGRADE-1.0.md).
 - Requires PHP 8.4
 - New API: `Minifier` for strings and `Bundle` for files
 - Rewritten CSS minifier, based on a tokenizer. The previous one changed strings and selectors such as `a :hover`
-- Added JavaScript and HTML minifiers
+- Added minifiers of JavaScript, HTML, JSON and SVG
 - Added source maps
 - Added inlining of CSS imports
 - Relative addresses are adapted when files are combined or saved in another directory
