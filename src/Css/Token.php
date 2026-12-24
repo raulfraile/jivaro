@@ -39,6 +39,29 @@ final readonly class Token
         return TokenType::Whitespace === $this->type || TokenType::Comment === $this->type;
     }
 
+    /**
+     * Change in the number of open parentheses, brackets and braces.
+     */
+    public function depthChange(): int
+    {
+        return $this->opens() ? 1 : ($this->closes() ? -1 : 0);
+    }
+
+    /**
+     * Text of a string without quotes, or address of a url() without them. It can have escape sequences.
+     */
+    public function contents(): string
+    {
+        if (TokenType::String === $this->type) {
+            return substr($this->text, 1, -1);
+        }
+
+        $url = ltrim(substr($this->text, 4, -1), " \t\r\n\f");
+
+        // The space after an escape sequence is part of it
+        return (string) preg_replace('/(\\\\[0-9a-f]{1,6}[ \t\r\n\f])?[ \t\r\n\f]*$/iD', '$1', $url);
+    }
+
     public function opens(): bool
     {
         return TokenType::Function === $this->type || $this->is('(', '[', '{');

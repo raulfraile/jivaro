@@ -12,7 +12,7 @@ use Jivaro\Path;
  *
  * @internal
  */
-final readonly class UrlRewriter
+final class UrlRewriter
 {
     private const array MIME_TYPES = [
         'avif' => 'image/avif',
@@ -31,28 +31,27 @@ final readonly class UrlRewriter
         'woff2' => 'font/woff2',
     ];
 
-    public function __construct(private Files $files, private ?int $maxEmbeddedBytes = null) {}
-
     /**
      * @param list<Token> $tokens
+     * @param int         $maxBytes Larger files are not embedded
      *
      * @return list<Token>
      */
-    public function embed(array $tokens): array
+    public static function embed(array $tokens, Files $files, int $maxBytes): array
     {
-        return self::replace($tokens, function (string $url, Token $token, bool $isImport): ?string {
-            [, $path, $fragment] = self::split($url);
+        return self::replace($tokens, static function (string $url, Token $token, bool $isImport) use ($files, $maxBytes): ?string {
+            $path = self::path($url);
             $mimeType = self::MIME_TYPES[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? null;
 
             if ($isImport || null === $mimeType || !self::isLocal($url)) {
                 return null;
             }
 
-            $contents = Path::read($this->files->locate($path, $token->source));
+            $contents = Path::read($files->locate($path, $token->source));
 
-            return strlen($contents) > $this->maxEmbeddedBytes
+            return strlen($contents) > $maxBytes
                 ? null
-                : 'data:'.$mimeType.';base64,'.base64_encode($contents).$fragment;
+                : 'data:'.$mimeType.';base64,'.base64_encode($contents).strstr($url, '#');
         });
     }
 
@@ -71,7 +70,7 @@ final readonly class UrlRewriter
                 return null;
             }
 
-            [$whole, $path] = self::split($url);
+            $path = self::path($url);
 
             if ('' === $path) {
                 return null;
@@ -79,7 +78,7 @@ final readonly class UrlRewriter
 
             return Path::normalize(Path::toUrl(Path::relative($directory, $from)).'/'.$path)
                 .(str_ends_with($path, '/') ? '/' : '')
-                .substr($whole, strlen($path));
+                .substr($url, strlen($path));
         });
     }
 
@@ -92,13 +91,11 @@ final readonly class UrlRewriter
     }
 
     /**
-     * @return array{string, string, string} URL, path and fragment
+     * Path of a URL, without query nor fragment.
      */
-    public static function split(string $url): array
+    public static function path(string $url): string
     {
-        preg_match('/^([^?#]*)(?:\?[^#]*)?(#.*)?$/sD', $url, $match);
-
-        return [$url, $match[1] ?? '', $match[2] ?? ''];
+        return substr($url, 0, strcspn($url, '?#'));
     }
 
     /**
@@ -129,8 +126,7 @@ final readonly class UrlRewriter
 
             if ($isUrl && true !== $atRule?->isNamed('namespace')) {
                 $isQuoted = TokenType::String === $token->type;
-                $raw = $isQuoted ? substr($token->text, 1, -1) : Printer::trimUrl($token->text);
-                $url = $callback(Lexer::unescape($raw), $token, $isImport);
+                $url = $callback(Lexer::unescape($token->contents()), $token, $isImport);
 
                 if (null !== $url) {
                     $needsQuotes = $isQuoted || 1 === preg_match('/["\'()\\\\\s\x00-\x1F\x7F]/', $url);

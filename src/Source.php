@@ -32,6 +32,25 @@ final class Source
     }
 
     /**
+     * @param string $name Shown in errors and source maps
+     */
+    public static function fromFile(string $path, string $name): self
+    {
+        $code = Path::read($path);
+        $real = Path::real($path);
+
+        return new self($code, $name, dirname($real), $real);
+    }
+
+    /**
+     * Whether a comment of CSS or JavaScript has to be kept, usually because it is a license.
+     */
+    public static function isPreservedComment(string $comment): bool
+    {
+        return str_starts_with($comment, '/*!') || 1 === preg_match('/@(?:license|preserve)\b/', $comment);
+    }
+
+    /**
      * Line and column of an offset, both starting at 0. Columns are UTF-16 units, as source maps need.
      *
      * It remembers the last position, because most of the times offsets are requested in order.

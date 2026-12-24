@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jivaro;
 
 use Jivaro\Exception\FileNotFoundException;
+use Jivaro\Exception\WriteException;
 
 /**
  * Operations with paths. All of them return "/" as separator.
@@ -60,6 +61,13 @@ final class Path
         }
 
         return $contents;
+    }
+
+    public static function write(string $path, string $contents): void
+    {
+        if (false === @file_put_contents($path, $contents)) {
+            throw new WriteException(sprintf('The file "%s" can\'t be written', $path));
+        }
     }
 
     /**

@@ -71,7 +71,7 @@ final class Minifier
         while ($this->offset < $length) {
             if ('<' !== $this->html[$this->offset]) {
                 $this->text(substr($this->html, $this->offset, strcspn($this->html, '<', $this->offset)));
-            } elseif (str_starts_with(substr($this->html, $this->offset, 4), '<!--')) {
+            } elseif ('<!--' === substr($this->html, $this->offset, 4)) {
                 $this->comment();
             } elseif (1 === preg_match(self::TAG, $this->html, $match, 0, $this->offset)) {
                 $this->tag($match[0], '/' === $match[1], strtolower($match[2]), $match[3]);
@@ -168,7 +168,7 @@ final class Minifier
 
         $this->updatePreserved($name, $isClosing, $values ?? []);
 
-        if (in_array($name, ['svg', 'math'], true) && !($isSelfClosing && !$isClosing) && in_array($this->foreign, [null, $name], true)) {
+        if (in_array($name, ['svg', 'math'], true) && ($isClosing || !$isSelfClosing) && in_array($this->foreign, [null, $name], true)) {
             $this->foreignDepth = max(0, $this->foreignDepth + ($isClosing ? -1 : 1));
             $this->foreign = $this->foreignDepth > 0 ? $name : null;
         }

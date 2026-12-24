@@ -58,11 +58,8 @@ final class Lexer
     /** Whether the last tokens are "function", "function*" or "class", and they are part of an expression */
     private bool $isExpression = false;
 
-    /** Whether the last closed scope were the parameters of a function expression */
-    private bool $afterExpressionFunction = false;
-
-    /** Whether the last closed scope were the parameters of a generator */
-    private bool $afterGenerator = false;
+    /** Last closed scope */
+    private Scope $closed;
 
     private bool $hasLineBreak = true;
 
@@ -72,7 +69,8 @@ final class Lexer
 
     private function __construct(private readonly Source $source)
     {
-        $this->scopes = [new Scope('', isBlock: true)];
+        $this->closed = new Scope('', isBlock: true);
+        $this->scopes = [$this->closed];
     }
 
     public static function tokenize(Source $source): Script
@@ -181,7 +179,9 @@ final class Lexer
             || $scope->isBlock && !$this->expectsExpression
             || $this->hasLineBreak && true === $last?->isName('return', 'break', 'continue', 'yield');
         $afterExpression = !$this->expectsExpression;
-        $wasExpression = $this->isExpression;
+        $isExpression = !$startsStatement && true !== $last?->isName('default', 'export');
+        // "async" is before "function", so it decides
+        $followsAsync = true === $last?->isName('async') && !$this->hasLineBreak;
 
         $this->add(TokenType::Name, $name);
         $this->expectsStatement = false;
@@ -189,17 +189,15 @@ final class Lexer
 
         switch ($name) {
             case 'function':
-                // "async" is before the keyword, so it decides
-                $isAsync = true === $last?->isName('async') && !$this->hasBreakBefore();
-                $this->isExpression = $isAsync ? $wasExpression : !$startsStatement && true !== $last?->isName('default', 'export');
+                $this->isExpression = $followsAsync ? $this->isExpression : $isExpression;
 
                 break;
             case 'async':
-                $this->isExpression = !$startsStatement && true !== $last?->isName('default', 'export');
+                $this->isExpression = $isExpression;
 
                 break;
             case 'class':
-                $scope->classIsExpression = !$startsStatement && true !== $last?->isName('default', 'export');
+                $scope->classIsExpression = $isExpression;
 
                 break;
             case 'else':
@@ -264,8 +262,7 @@ final class Lexer
                 $this->add(TokenType::Punctuator, $text, $scope->endsStatement);
                 $this->expectsExpression = !$scope->endsExpression;
                 $this->expectsStatement = $scope->endsStatement;
-                $this->afterExpressionFunction = $scope->isExpressionFunction;
-                $this->afterGenerator = $scope->isGenerator;
+                $this->closed = $scope;
 
                 break;
             case '++':
@@ -342,9 +339,9 @@ final class Lexer
             return new Scope(
                 '}',
                 isBlock: true,
-                endsStatement: !$this->afterExpressionFunction,
-                endsExpression: $this->afterExpressionFunction,
-                isGenerator: $this->afterGenerator,
+                endsStatement: !$this->closed->isExpressionFunction,
+                endsExpression: $this->closed->isExpressionFunction,
+                isGenerator: $this->closed->isGenerator,
             );
         }
 
@@ -410,20 +407,6 @@ final class Lexer
             $this->hasLineBreak = false;
             $this->previous = [$token, ...array_slice($this->previous, 0, 2)];
         }
-    }
-
-    /**
-     * Whether there is a line break just before the last token.
-     */
-    private function hasBreakBefore(): bool
-    {
-        for ($i = count($this->tokens) - 2; $i >= 0 && $this->tokens[$i]->isBlank(); --$i) {
-            if (1 === preg_match('/'.self::BREAK.'/', $this->tokens[$i]->text)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function error(string $message): SyntaxException

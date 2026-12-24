@@ -6,7 +6,6 @@ namespace Jivaro\Cli;
 
 use Jivaro\Bundle;
 use Jivaro\Exception\JivaroException;
-use Jivaro\Exception\WriteException;
 use Jivaro\Minifier;
 use Jivaro\Path;
 use Jivaro\Result;
@@ -155,8 +154,8 @@ final readonly class Application
 
             if (!isset($options['output'])) {
                 fwrite($this->output, $html);
-            } elseif (false === @file_put_contents($options['output'], $html)) {
-                throw new WriteException(sprintf('The file "%s" can\'t be written', $options['output']));
+            } else {
+                Path::write($options['output'], $html);
             }
 
             return;

@@ -28,10 +28,7 @@ final readonly class JsBundle
      */
     public function withFile(string $path): self
     {
-        $code = Path::read($path);
-        $real = Path::real($path);
-
-        return new self([...$this->sources, new Source($code, $path, dirname($real), $real)]);
+        return new self([...$this->sources, Source::fromFile($path, $path)]);
     }
 
     public function withString(string $js): self
@@ -54,11 +51,7 @@ final readonly class JsBundle
      */
     public function combine(): Result
     {
-        return $this->process(static function (array $tokens, Output $output): void {
-            foreach ($tokens as $token) {
-                $output->write($token->text, $token->source, $token->offset);
-            }
-        });
+        return $this->process(static fn(array $tokens, Output $output) => $output->writeTokens($tokens));
     }
 
     /**

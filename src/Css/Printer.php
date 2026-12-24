@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jivaro\Css;
 
 use Jivaro\Output;
+use Jivaro\Source;
 
 /**
  * Writes tokens with as few characters as possible, without changing their meaning.
@@ -29,11 +30,6 @@ final class Printer
     public static function minify(array $tokens, Output $output): void
     {
         new self($tokens, $output)->printBlock(true);
-    }
-
-    public static function isPreserved(Token $comment): bool
-    {
-        return str_starts_with($comment->text, '/*!') || 1 === preg_match('/@(?:license|preserve)\b/', $comment->text);
     }
 
     private function printBlock(bool $isTop): void
@@ -93,14 +89,14 @@ final class Printer
         }
 
         if ($terminator->is('{')) {
-            $this->write($terminator);
+            $this->output->writeToken($terminator);
             ++$this->position;
             $this->printBlock(false);
             // The last semicolon of a block is not needed
             $this->needsSemicolon = false;
-            $this->write($this->tokens[$this->position] ?? $terminator->with('}'));
+            $this->output->writeToken($this->tokens[$this->position] ?? $terminator->with('}'));
         } elseif ($isTop) {
-            $this->write($terminator);
+            $this->output->writeToken($terminator);
         } else {
             $this->needsSemicolon = true;
             // printBlock() advances one position, and it has to find the end of the block
@@ -133,7 +129,7 @@ final class Printer
                 break;
             }
 
-            $depth += $token->opens() ? 1 : ($token->closes() ? -1 : 0);
+            $depth += $token->depthChange();
         }
 
         return $position;
@@ -144,11 +140,11 @@ final class Printer
      */
     private function printCustomProperty(int $start, int $end): void
     {
-        $this->write($this->tokens[$start]);
+        $this->output->writeToken($this->tokens[$start]);
 
         for ($colon = $start + 1; !$this->tokens[$colon]->is(':'); ++$colon);
 
-        $this->write($this->tokens[$colon]);
+        $this->output->writeToken($this->tokens[$colon]);
 
         $first = $colon + 1;
         $last = $end - 1;
@@ -162,7 +158,7 @@ final class Printer
         }
 
         for (; $first <= $last; ++$first) {
-            $this->write($this->tokens[$first]);
+            $this->output->writeToken($this->tokens[$first]);
         }
     }
 
@@ -186,7 +182,7 @@ final class Printer
             $text = $inValue ? $this->shortenValue($token, $previous) : $token->text;
 
             if (TokenType::Url === $token->type) {
-                $text = 'url('.self::trimUrl($token->text).')';
+                $text = 'url('.$token->contents().')';
             }
 
             if (null !== $previous) {
@@ -199,7 +195,7 @@ final class Printer
 
             $this->output->write($text, $token->source, $token->offset);
 
-            $depth += $token->opens() ? 1 : ($token->closes() ? -1 : 0);
+            $depth += $token->depthChange();
             $inValue = $inValue || Context::Declaration === $context && $token->is(':');
             $previous = $token;
             $previousText = $text;
@@ -262,22 +258,11 @@ final class Printer
         return $token->text;
     }
 
-    /**
-     * Address of a url() without quotes.
-     */
-    public static function trimUrl(string $text): string
-    {
-        $url = ltrim(substr($text, 4, -1), " \t\r\n\f");
-
-        // The space after an escape sequence is part of it
-        return (string) preg_replace('/(\\\\[0-9a-f]{1,6}[ \t\r\n\f])?[ \t\r\n\f]*$/iD', '$1', $url);
-    }
-
     private function printComment(Token $comment): void
     {
-        if (self::isPreserved($comment)) {
+        if (Source::isPreservedComment($comment->text)) {
             $this->flushSemicolon();
-            $this->write($comment);
+            $this->output->writeToken($comment);
         }
     }
 
@@ -287,10 +272,5 @@ final class Printer
             $this->output->write(';');
             $this->needsSemicolon = false;
         }
-    }
-
-    private function write(Token $token): void
-    {
-        $this->output->write($token->text, $token->source, $token->offset);
     }
 }

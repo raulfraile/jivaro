@@ -31,28 +31,28 @@ final readonly class ImportResolver
         $charset = null;
         $hasNamespace = false;
         $isLeading = true;
-        /** @var list<list<Token>> $leading Statements until the last import */
+        /** @var list<non-empty-list<Token>> $leading Statements until the last import */
         $leading = [];
-        /** @var list<list<Token>> $rest */
+        /** @var list<non-empty-list<Token>> $rest */
         $rest = [];
 
         foreach (self::statements(Lexer::tokenize($source)) as $statement) {
-            $keyword = self::firstToken($statement);
+            $keyword = $statement[0];
 
-            if (true === $keyword?->isNamed('charset')) {
+            if ($keyword->isNamed('charset')) {
                 self::checkCharset($statement);
                 $charset ??= $keyword;
 
                 continue;
             }
 
-            $hasNamespace = $hasNamespace || true === $keyword?->isNamed('namespace');
+            $hasNamespace = $hasNamespace || $keyword->isNamed('namespace');
             $rest[] = $statement;
 
-            if ($isLeading && true === $keyword?->isNamed('import')) {
+            if ($isLeading && $keyword->isNamed('import')) {
                 $leading = [...$leading, ...$rest];
                 $rest = [];
-            } elseif (null !== $keyword) {
+            } elseif (!$keyword->isBlank()) {
                 // Only @layer without block can be before an import
                 $isLeading = $isLeading && $keyword->isNamed('layer') && $statement[count($statement) - 1]->is(';');
             }
@@ -63,14 +63,15 @@ final readonly class ImportResolver
         // From last to first, because imports before one that is not replaced can't be replaced either: the order of
         // the rules would change
         foreach (array_reverse($leading) as $statement) {
-            $imported = [] === $head || !self::isImport($statement)
-                ? $this->import($statement, $hasNamespace, $ancestors)
+            $isImport = $statement[0]->isNamed('import');
+            $imported = $isImport && $this->inline && !$hasNamespace && [] === $head
+                ? $this->import($statement, $ancestors)
                 : null;
 
             if (null !== $imported) {
                 $head = [...$imported->head, ...$head];
                 $body = [...$imported->body, ...$body];
-            } elseif ([] !== $head || self::isImport($statement)) {
+            } elseif ([] !== $head || $isImport) {
                 $head = [...$statement, ...$head];
             } else {
                 $body = [...$statement, ...$body];
@@ -83,15 +84,11 @@ final readonly class ImportResolver
     /**
      * Contents of an imported file, or null if the import has to stay.
      *
-     * @param list<Token>  $statement
-     * @param list<string> $ancestors
+     * @param non-empty-list<Token> $statement
+     * @param list<string>          $ancestors
      */
-    private function import(array $statement, bool $hasNamespace, array $ancestors): ?Stylesheet
+    private function import(array $statement, array $ancestors): ?Stylesheet
     {
-        if (!$this->inline || $hasNamespace || !self::isImport($statement)) {
-            return null;
-        }
-
         $tokens = array_values(array_filter($statement, static fn(Token $token): bool => !$token->isBlank()));
         $keyword = $tokens[0];
         $address = $tokens[1] ?? $keyword;
@@ -102,11 +99,7 @@ final readonly class ImportResolver
             $next = 4;
         }
 
-        $url = match ($address->type) {
-            TokenType::String => Lexer::unescape(substr($address->text, 1, -1)),
-            TokenType::Url => Lexer::unescape(Printer::trimUrl($address->text)),
-            default => '',
-        };
+        $url = in_array($address->type, [TokenType::String, TokenType::Url], true) ? Lexer::unescape($address->contents()) : '';
 
         $wrappers = self::wrappers($tokens[$next] ?? null, $statement);
 
@@ -114,14 +107,14 @@ final readonly class ImportResolver
             return null;
         }
 
-        $path = $this->files->locate(UrlRewriter::split($url)[1], $address->source);
+        $path = $this->files->locate(UrlRewriter::path($url), $address->source);
 
         if (in_array($path, $ancestors, true)) {
             // Browsers ignore circular imports
             return new Stylesheet([], []);
         }
 
-        $source = new Source(Path::read($path), Path::relative($this->files->root, $path), dirname($path), $path);
+        $source = Source::fromFile($path, Path::relative($this->files->root, $path));
         $imported = $this->resolve($source, $ancestors);
 
         if ($imported->hasNamespace || [] !== $wrappers && [] !== $imported->head) {
@@ -206,7 +199,7 @@ final readonly class ImportResolver
         $depth = 0;
 
         foreach ($tokens as $i => $token) {
-            $depth += $token->opens() ? 1 : ($token->closes() ? -1 : 0);
+            $depth += $token->depthChange();
 
             if (0 === $depth) {
                 return [array_slice($tokens, 1, $i - 1), self::trimStart(array_slice($tokens, $i + 1))];
@@ -252,7 +245,7 @@ final readonly class ImportResolver
             }
 
             $current[] = $token;
-            $depth += $token->opens() ? 1 : ($token->closes() ? -1 : 0);
+            $depth += $token->depthChange();
 
             if (0 === $depth && ($token->is('}') || $token->is(';') && TokenType::AtKeyword === $current[0]->type)) {
                 $statements[] = $current;
@@ -270,22 +263,6 @@ final readonly class ImportResolver
         }
 
         return $statements;
-    }
-
-    /**
-     * @param list<Token> $statement
-     */
-    private static function firstToken(array $statement): ?Token
-    {
-        return isset($statement[0]) && !$statement[0]->isBlank() ? $statement[0] : null;
-    }
-
-    /**
-     * @param list<Token> $statement
-     */
-    private static function isImport(array $statement): bool
-    {
-        return isset($statement[0]) && $statement[0]->isNamed('import');
     }
 
     /**

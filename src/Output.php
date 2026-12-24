@@ -26,7 +26,6 @@ final class Output
     private int $line = 0;
     private int $column = 0;
     private int $mappedLine = 0;
-    private bool $firstOfLine = true;
 
     /** @var array{int, int, int, int} Generated column, source, line and column of the previous mapping */
     private array $previous = [0, 0, 0, 0];
@@ -48,6 +47,23 @@ final class Output
         [$this->line, $this->column] = Source::advance($text, $this->line, $this->column);
     }
 
+    public function writeToken(Css\Token|Js\Token $token): void
+    {
+        $this->write($token->text, $token->source, $token->offset);
+    }
+
+    /**
+     * Writes the tokens as they are.
+     *
+     * @param list<Css\Token>|list<Js\Token> $tokens
+     */
+    public function writeTokens(array $tokens): void
+    {
+        foreach ($tokens as $token) {
+            $this->writeToken($token);
+        }
+    }
+
     public function sourceMap(): SourceMap
     {
         return new SourceMap($this->sources, $this->mappings);
@@ -58,7 +74,6 @@ final class Output
         while ($this->mappedLine < $this->line) {
             $this->mappings .= ';';
             $this->previous[0] = 0;
-            $this->firstOfLine = true;
             ++$this->mappedLine;
         }
 
@@ -72,14 +87,13 @@ final class Output
         [$line, $column] = $source->position($offset);
         $current = [$this->column, $this->indexes[$id], $line, $column];
 
-        $this->mappings .= $this->firstOfLine ? '' : ',';
+        $this->mappings .= '' === $this->mappings || str_ends_with($this->mappings, ';') ? '' : ',';
 
         foreach ($current as $i => $value) {
             $this->mappings .= self::vlq($value - $this->previous[$i]);
         }
 
         $this->previous = $current;
-        $this->firstOfLine = false;
     }
 
     private static function vlq(int $value): string

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Jivaro;
 
-use Jivaro\Exception\WriteException;
-
 /**
  * Generated code.
  */
@@ -32,7 +30,7 @@ final readonly class Result implements \Stringable
      *
      * @param bool $sourceMap Whether to save the source map too, in a file with the extension ".map"
      *
-     * @throws WriteException
+     * @throws Exception\WriteException
      */
     public function save(string $path, bool $sourceMap = false): void
     {
@@ -40,23 +38,16 @@ final readonly class Result implements \Stringable
         $code = $output->code;
 
         if ($sourceMap) {
-            self::write($path.'.map', $output->sourceMap()->toJson($path));
+            Path::write($path.'.map', $output->sourceMap()->toJson($path));
             $code .= "\n".sprintf($this->comment, rawurlencode(basename($path)).'.map');
         }
 
-        self::write($path, $code);
+        Path::write($path, $code);
     }
 
     #[\Override]
     public function __toString(): string
     {
         return $this->code;
-    }
-
-    private static function write(string $path, string $contents): void
-    {
-        if (false === @file_put_contents($path, $contents)) {
-            throw new WriteException(sprintf('The file "%s" can\'t be written', $path));
-        }
     }
 }

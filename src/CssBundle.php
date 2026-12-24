@@ -33,10 +33,7 @@ final readonly class CssBundle
      */
     public function withFile(string $path): self
     {
-        $code = Path::read($path);
-        $real = Path::real($path);
-
-        return $this->withSource(new Source($code, $path, dirname($real), $real));
+        return $this->withSource(Source::fromFile($path, $path));
     }
 
     /**
@@ -80,11 +77,7 @@ final readonly class CssBundle
      */
     public function combine(): Result
     {
-        return $this->process(static function (array $tokens, Output $output): void {
-            foreach ($tokens as $token) {
-                $output->write($token->text, $token->source, $token->offset);
-            }
-        });
+        return $this->process(static fn(array $tokens, Output $output) => $output->writeTokens($tokens));
     }
 
     private function withSource(Source $source): self
@@ -100,7 +93,7 @@ final readonly class CssBundle
         $tokens = $this->tokens();
 
         if (null !== $this->maxEmbeddedBytes) {
-            $tokens = new UrlRewriter($this->files, $this->maxEmbeddedBytes)->embed($tokens);
+            $tokens = UrlRewriter::embed($tokens, $this->files, $this->maxEmbeddedBytes);
         }
 
         $default = $this->sources[0]->directory ?? $this->files->root;

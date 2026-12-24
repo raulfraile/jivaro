@@ -19,12 +19,8 @@ final readonly class Script
      */
     public function needsSemicolon(): bool
     {
-        foreach (array_reverse($this->tokens) as $token) {
-            if (!$token->isBlank()) {
-                return TokenType::Hashbang !== $token->type && !$token->is(';');
-            }
-        }
+        $last = array_find(array_reverse($this->tokens), static fn(Token $token): bool => !$token->isBlank());
 
-        return false;
+        return null !== $last && TokenType::Hashbang !== $last->type && !$last->is(';');
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Jivaro\Js;
 
 use Jivaro\Output;
+use Jivaro\Source;
 
 /**
  * Writes tokens with as few characters as possible, without changing their meaning.
@@ -28,26 +29,23 @@ final class Printer
     public static function minify(array $tokens, Output $output): void
     {
         $previous = null;
-        $hasSpace = $hasLineBreak = false;
-        $isLineComment = false;
+        $hasSpace = $hasLineBreak = $isLineComment = false;
 
         foreach ($tokens as $token) {
-            if (TokenType::Whitespace === $token->type || TokenType::Comment === $token->type && !self::isPreserved($token)) {
+            if (TokenType::Whitespace === $token->type || TokenType::Comment === $token->type && !Source::isPreservedComment($token->text)) {
                 $hasSpace = true;
                 $hasLineBreak = $hasLineBreak || self::hasLineBreak($token->text);
 
                 continue;
             }
 
-            if (null !== $previous && $hasLineBreak && !$isLineComment && self::needsLineBreak($previous, $token)) {
-                $output->write("\n");
-            } elseif ($isLineComment) {
+            if ($isLineComment || null !== $previous && $hasLineBreak && self::needsLineBreak($previous, $token)) {
                 $output->write("\n");
             } elseif (null !== $previous && $hasSpace && self::needsSpace($previous, $token)) {
                 $output->write(' ');
             }
 
-            $output->write($token->text, $token->source, $token->offset);
+            $output->writeToken($token);
 
             $isLineComment = TokenType::Hashbang === $token->type
                 || TokenType::HtmlComment === $token->type
@@ -62,11 +60,6 @@ final class Printer
                 $hasSpace = $hasLineBreak = false;
             }
         }
-    }
-
-    private static function isPreserved(Token $comment): bool
-    {
-        return str_starts_with($comment->text, '/*!') || 1 === preg_match('/@(?:license|preserve)\b/', $comment->text);
     }
 
     private static function hasLineBreak(string $text): bool
