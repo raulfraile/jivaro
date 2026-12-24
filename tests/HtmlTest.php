@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Jivaro\Tests;
+
+use Jivaro\Minifier;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class HtmlTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function minifyProvider(): iterable
+    {
+        yield 'empty' => ['', ''];
+        yield 'spaces' => ["<p>  a \t b </p>  <p>c</p>", '<p> a b </p> <p>c</p>'];
+        yield 'line breaks' => ["<p>\n  a\n  b</p>", "<p>\na\nb</p>"];
+        yield 'non-breaking spaces' => ["a\u{A0}\u{A0}b", "a\u{A0}\u{A0}b"];
+        yield 'comments' => ['a <!-- b --> c<!---->d', 'a cd'];
+        yield 'conditional comments' => ['<!--[if IE]>  <p>  <![endif]--> <!--! a -->', '<!--[if IE]>  <p>  <![endif]--> <!--! a -->'];
+        yield 'head' => [
+            "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=utf-8>\n  <title> a  b </title>\n</head>\n<body>\n  a\n</body>\n</html>\n",
+            "<!DOCTYPE html><html><head><meta charset=utf-8><title> a  b </title></head><body>\na\n</body>\n</html>\n",
+        ];
+        yield 'tables' => [
+            '<table> <tr> <td> a </td> <td>b</td> </tr> <tr> </tr> </table> c',
+            '<table><tr> <td> a </td> <td>b</td> </tr><tr></tr></table> c',
+        ];
+        yield 'attributes' => ["<a  href = 'b  c'\n  d  e=f  >g</a >", "<a href='b  c' d e=f>g</a>"];
+        yield 'unquoted value before a slash' => ['<br  a=b /><br  a="b"  />', '<br a=b /><br a="b"/>'];
+        yield 'attributes with ">"' => ['<a b="c > d"  e>f</a>', '<a b="c > d" e>f</a>'];
+        yield 'preformatted' => ['<pre>  a  <b>  c  </b> <!-- d --></pre>  e', '<pre>  a  <b>  c  </b> <!-- d --></pre> e'];
+        yield 'textarea' => ['<textarea>  a  <!-- b --></textarea>', '<textarea>  a  <!-- b --></textarea>'];
+        yield 'white-space' => ['<p style="white-space: pre">  a  <p>  b  </p>  </p>  c', '<p style="white-space: pre">  a  <p>  b  </p>  </p> c'];
+        yield 'noscript' => ['<noscript><!-- </noscript>  a', '<noscript><!-- </noscript> a'];
+        yield 'styles' => ['<style> a { top: 0 } </style>', '<style>a{top:0}</style>'];
+        yield 'scripts' => ['<script> a ( "<b>" ) </script><script type="module"> a ( ) </script>', '<script>a("<b>")</script><script type="module">a()</script>'];
+        yield 'data' => ['<script type="application/json"> { "a" : 1 } </script>', '<script type="application/json"> { "a" : 1 } </script>'];
+        yield 'wrong scripts' => ['<script> a ( </script> b', '<script> a ( </script> b'];
+        yield 'scripts in comments' => ['<script><!-- a ( ) //--></script>  b', '<script><!-- a ( ) //--></script> b'];
+        yield 'nested scripts' => ['<script><!-- <script> </script>  a --></script>  b', '<script><!-- <script> </script>  a --></script> b'];
+        yield 'SVG' => ['<svg><style> a &gt; b { top: 0 } </style><style/>  a</svg>', '<svg><style> a &gt; b { top: 0 } </style><style/> a</svg>'];
+        yield 'text with "<"' => ['1 <  2 <3', '1 < 2 <3'];
+        yield 'tag without end' => ['a  <b  c="d', 'a <b  c="d'];
+        yield 'PHP' => ['<p>  <?= $a  -> b ?>  </p>', '<p> <?= $a  -> b ?> </p>'];
+    }
+
+    #[DataProvider('minifyProvider')]
+    public function testMinify(string $html, string $expected): void
+    {
+        self::assertSame($expected, Minifier::html($html));
+        self::assertSame($expected, Minifier::html($expected), 'Minifying twice gives the same result');
+    }
+
+    public function testKeepComments(): void
+    {
+        self::assertSame('a <!-- b --> c', Minifier::html('a  <!-- b -->  c', keepComments: true));
+    }
+}
