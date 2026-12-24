@@ -2,8 +2,8 @@
 
 ## Strings
 
-`Jivaro\Minifier` has static methods that receive and return strings: `css()`, `js()`, `html()`, `svg()` and
-`json()`.
+`Jivaro\Minifier` has static methods that receive and return strings: `css()`, `js()`, `html()`, `svg()`,
+`xml()` and `json()`.
 
 ## Bundles
 
@@ -97,6 +97,23 @@ the scripts or styles of your page use it, for example the names of Inkscape lay
 
 The file must be valid XML, in UTF-8. SVG images embedded in CSS are minified too.
 
+## XML
+
+Comments and spaces inside tags are removed, and elements without contents are shortened: `<a></a>` is `<a/>`. The
+contents are the same for any program.
+
+Spaces between elements are kept, because Jivaro does not know if they are important. They are not in most formats, such
+as RSS, Atom, sitemaps or configuration files, so there you can remove them too:
+
+```php
+Minifier::xml($sitemap, removeSpaces: true);
+```
+
+They are kept next to text, in elements that only have spaces, and with `xml:space="preserve"`. Do not use this option
+with XHTML, where the space of `<b>a</b> <i>b</i>` is shown.
+
+The file must be valid XML, in UTF-8.
+
 ## JSON
 
 Only spaces are removed, so large numbers and repeated keys are not changed. The code is validated, and comments are not
@@ -104,7 +121,7 @@ allowed.
 
 ## Preserved comments
 
-In CSS and JavaScript, comments that start with `/*!` or contain `@license` or `@preserve` are kept. In HTML and SVG, the
+In CSS and JavaScript, comments that start with `/*!` or contain `@license` or `@preserve` are kept. In HTML, SVG and XML, the
 ones that start with `<!--!`.
 
 ## Errors
@@ -129,7 +146,7 @@ Without files, it reads the standard input. `-` also means the standard input.
 | Option | Description |
 |---|---|
 | `-o`, `--output=FILE` | Save the result in a file, instead of printing it |
-| `--type=TYPE` | `css`, `js`, `html`, `svg` or `json`. By default, the extension of the first file |
+| `--type=TYPE` | `css`, `js`, `html`, `svg`, `xml` or `json`. By default, the extension of the first file |
 | `--source-map` | Save a source map next to the output file |
 | `--no-minify` | Only combine the files |
 | `--imports` | CSS: replace the imports of local files with their contents |
@@ -137,5 +154,6 @@ Without files, it reads the standard input. `-` also means the standard input.
 | `--root=DIR` | CSS: directory with all the imported and embedded files |
 | `--keep-comments` | HTML: do not remove comments |
 | `--keep-metadata` | SVG: do not remove the data of design programs |
+| `--remove-spaces` | XML: remove the spaces between elements |
 
 The exit code is 1 if the code can't be processed, and 2 if the options are wrong.

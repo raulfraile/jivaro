@@ -26,6 +26,8 @@ final class ApplicationTest extends TestCase
         yield 'JSON' => [['--type=json'], '{ "a" : 1 }', '{"a":1}'];
         yield 'SVG' => [['--type=svg'], '<svg> <metadata/> </svg>', '<svg/>'];
         yield 'SVG with metadata' => [['--type=svg', '--keep-metadata'], '<svg> <metadata/> </svg>', '<svg><metadata/></svg>'];
+        yield 'XML' => [['--type=xml'], '<a > <b /> </a>', '<a> <b/> </a>'];
+        yield 'XML without spaces' => [['--type=xml', '--remove-spaces'], '<a> <b /> </a>', '<a><b/></a>'];
         yield 'imports' => [['--type=css', '--imports', '--root='.self::FILES], '@import "imports/base.css";', 'body{margin:0}'];
         yield 'embed' => [['--type=css', '--embed=1', '--root', self::FILES], 'a { background: url(img/dot.gif) }', 'a{background:url(img/dot.gif)}'];
     }

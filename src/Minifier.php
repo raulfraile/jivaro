@@ -55,6 +55,20 @@ final class Minifier
     }
 
     /**
+     * Removes comments, and spaces inside tags.
+     *
+     * @param bool $removeSpaces Whether to also remove the spaces between elements, except next to text. It is not safe
+     *                           if they are important, for example in XHTML
+     *
+     * @throws Exception\SyntaxException
+     * @throws Exception\UnsupportedException
+     */
+    public static function xml(string $xml, bool $removeSpaces = false): string
+    {
+        return Xml\Minifier::minify(new Source($xml), $removeSpaces);
+    }
+
+    /**
      * Also minifies the CSS, JavaScript and JSON of the elements <style> and <script>, unless they have errors.
      *
      * @param bool $keepComments Some JavaScript frameworks use comments as markers

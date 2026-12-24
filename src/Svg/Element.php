@@ -17,7 +17,6 @@ final readonly class Element
      * @param int                   $end        Index of the part with the end of the tag
      */
     public function __construct(
-        public string $name,
         public array $namespaces,
         public bool $isSvg,
         public bool $keepsText,

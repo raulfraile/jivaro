@@ -1,6 +1,6 @@
 # Jivaro
 
-PHP library to minify, combine and embed CSS and JavaScript, and to minify HTML, SVG and JSON.
+PHP library to minify, combine and embed CSS and JavaScript, and to minify HTML, SVG, XML and JSON.
 
 - Reads the code as browsers do, instead of using search and replace
 - Combines files, with source maps
@@ -26,6 +26,7 @@ echo Minifier::css('a { color: #ffffff; }');  // a{color:#fff}
 echo Minifier::js($js);
 echo Minifier::html($html);
 echo Minifier::svg($svg);
+echo Minifier::xml($xml);
 echo Minifier::json($json);
 
 Bundle::css(root: 'assets')

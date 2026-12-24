@@ -18,14 +18,14 @@ use Jivaro\Result;
 final readonly class Application
 {
     private const string HELP = <<<'TEXT'
-        Minifies and combines CSS and JavaScript, and minifies HTML, SVG and JSON.
+        Minifies and combines CSS and JavaScript, and minifies HTML, SVG, XML and JSON.
 
         Usage: jivaro [options] [file...]
 
         Without files, it reads the standard input.
 
           -o, --output=FILE    Save the result in a file, instead of printing it
-          --type=TYPE          css, js, html, svg or json. By default, the extension of the file
+          --type=TYPE          css, js, html, svg, xml or json. By default, the extension of the file
           --source-map         Save a source map next to the output file
           --no-minify          Only combine the files
           --imports            CSS: replace the imports of local files with their contents
@@ -33,19 +33,24 @@ final readonly class Application
           --root=DIR           CSS: directory with all the imported and embedded files
           --keep-comments      HTML: do not remove comments
           --keep-metadata      SVG: do not remove the data of design programs
+          --remove-spaces      XML: remove the spaces between elements
           -h, --help           Show this help
 
         TEXT;
 
-    private const array FLAGS = ['source-map', 'no-minify', 'imports', 'embed', 'keep-comments', 'keep-metadata', 'help'];
+    private const array FLAGS = ['source-map', 'no-minify', 'imports', 'embed', 'keep-comments', 'keep-metadata', 'remove-spaces', 'help'];
     private const array EXTENSIONS = [
+        'atom' => 'xml',
         'cjs' => 'js',
         'geojson' => 'json',
         'htm' => 'html',
         'jsonld' => 'json',
         'map' => 'json',
         'mjs' => 'js',
+        'rss' => 'xml',
         'webmanifest' => 'json',
+        'xsd' => 'xml',
+        'xsl' => 'xml',
     ];
     private const array WITH_VALUE = ['output', 'type', 'root'];
 
@@ -143,8 +148,9 @@ final readonly class Application
             'js' => ['source-map', 'no-minify'],
             'html' => ['keep-comments'],
             'svg' => ['keep-metadata'],
+            'xml' => ['remove-spaces'],
             'json' => [],
-            default => throw new UsageException('Use --type with css, js, html, svg or json.'),
+            default => throw new UsageException('Use --type with css, js, html, svg, xml or json.'),
         };
 
         foreach (array_keys($options) as $option) {
@@ -166,6 +172,7 @@ final readonly class Application
             $code = match ($type) {
                 'html' => Minifier::html($code, isset($options['keep-comments'])),
                 'svg' => Minifier::svg($code, isset($options['keep-metadata'])),
+                'xml' => Minifier::xml($code, isset($options['remove-spaces'])),
                 'json' => Minifier::json($code),
             };
 

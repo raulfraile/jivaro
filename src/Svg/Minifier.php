@@ -5,23 +5,17 @@ declare(strict_types=1);
 namespace Jivaro\Svg;
 
 use Jivaro\Exception\JivaroException;
-use Jivaro\Exception\SyntaxException;
-use Jivaro\Exception\UnsupportedException;
 use Jivaro\Minifier as CodeMinifier;
 use Jivaro\Source;
+use Jivaro\Xml\Reader;
 
 /**
  * Minifies SVG files, without changing how they look: shapes are not rounded, merged nor removed.
  *
  * @internal
  */
-final class Minifier
+final class Minifier extends Reader
 {
-    private const string NAME = '[^\s/>=<"\'&!?]++';
-    private const string ATTRIBUTE = '\s++('.self::NAME.')\s*+=\s*+("[^"<]*+"|\'[^\'<]*+\')';
-    private const string TAG = '~\G<('.self::NAME.')((?:'.self::ATTRIBUTE.')*+)\s*+(/?)>~';
-    private const string DOCTYPE = '~\G<!DOCTYPE\s(?:[^\[>"\']++|"[^"]*+"|\'[^\']*+\')*+(\[(?:[^\]"\'<]++|"[^"]*+"|\'[^\']*+\'|<!--.*?-->|<)*+\]\s*+)?>~s';
-
     private const string SVG = 'http://www.w3.org/2000/svg';
 
     /** Namespaces of design programs, which only they use */
@@ -59,11 +53,6 @@ final class Minifier
     /** Elements whose text can be shown, or read by assistive technologies */
     private const array WITH_TEXT = ['text', 'title', 'desc', 'style', 'script', 'foreignObject', 'metadata', 'flowRoot'];
 
-    private int $offset = 0;
-
-    /** @var array<int, string> */
-    private array $output = [];
-
     /** @var list<Element> */
     private array $open = [];
 
@@ -79,13 +68,15 @@ final class Minifier
     /** Index of the output with the document type */
     private ?int $doctype = null;
 
-    private bool $hasRoot = false;
-
-    private function __construct(private readonly Source $source, private readonly bool $keepMetadata) {}
+    private bool $keepMetadata = false;
 
     public static function minify(Source $source, bool $keepMetadata): string
     {
-        return new self($source, $keepMetadata || self::dependsOnStructure($source->code))->run();
+        $minifier = new self($source);
+        $minifier->keepMetadata = $keepMetadata || self::dependsOnStructure($source->code);
+        $minifier->read();
+
+        return $minifier->join();
     }
 
     /**
@@ -103,38 +94,6 @@ final class Minifier
             '~[+\~]|:(?:nth|first|last|only|empty|has|not)|\[|\\\\:|\|~',
             $css,
         ));
-    }
-
-    private function run(): string
-    {
-        $code = $this->source->code;
-        $length = strlen($code);
-
-        while ($this->offset < $length) {
-            if ('<' !== $code[$this->offset]) {
-                $this->text(substr($code, $this->offset, strcspn($code, '<', $this->offset)));
-            } elseif (1 === preg_match('~\G<!--.*?-->~s', $code, $match, 0, $this->offset)) {
-                $this->add(str_starts_with($match[0], '<!--!') ? $match[0] : '', strlen($match[0]));
-            } elseif (1 === preg_match('~\G<!\[CDATA\[.*?\]\]>~s', $code, $match, 0, $this->offset) && [] !== $this->open) {
-                $this->add($match[0], strlen($match[0]));
-            } elseif (1 === preg_match('~\G<\?.*?\?>~s', $code, $match, 0, $this->offset)) {
-                $this->instruction($match[0]);
-            } elseif (1 === preg_match(self::DOCTYPE, $code, $match, 0, $this->offset) && !$this->hasRoot) {
-                $this->doctype($match[0], $match[1] ?? '');
-            } elseif (1 === preg_match('~\G</('.self::NAME.')\s*+>~', $code, $match, 0, $this->offset)) {
-                $this->close($match[1], strlen($match[0]));
-            } elseif (1 === preg_match(self::TAG, $code, $match, 0, $this->offset) && ([] !== $this->open || !$this->hasRoot)) {
-                $this->open($match[1], $match[2], '/' === $match[5], strlen($match[0]));
-            } else {
-                throw $this->error('Unexpected "<"');
-            }
-        }
-
-        if ([] !== $this->open || !$this->hasRoot) {
-            throw $this->error([] === $this->open ? 'Missing root element' : sprintf('Missing "</%s>"', $this->current()?->name));
-        }
-
-        return $this->join();
     }
 
     private function join(): string
@@ -160,31 +119,28 @@ final class Minifier
         return implode('', $this->output);
     }
 
-    private function text(string $text): void
+    #[\Override]
+    protected function text(string $text): void
     {
-        $isBlank = '' === trim($text, " \t\r\n");
-
-        if (!$isBlank && [] === $this->open) {
-            throw $this->error('Unexpected text');
-        }
-
-        $this->add($isBlank && true !== $this->current()?->keepsText ? '' : $text, strlen($text));
+        $this->add(self::isBlank($text) && true !== $this->current()?->keepsText ? '' : $text, strlen($text));
     }
 
-    private function instruction(string $instruction): void
+    #[\Override]
+    protected function cdata(string $cdata): void
     {
-        $isDeclaration = 1 === preg_match('/^<\?xml\s/', $instruction);
+        $this->add($cdata, strlen($cdata));
+    }
 
-        if ($isDeclaration && 1 === preg_match('/\sencoding\s*=\s*["\'](?!utf-?8["\']|us-ascii["\'])([^"\']*)/i', $instruction, $match)) {
-            throw new UnsupportedException(sprintf('Only UTF-8 is supported, but %s uses %s', $this->source->name, $match[1]));
-        }
-
+    #[\Override]
+    protected function instruction(string $instruction, bool $isDeclaration): void
+    {
         // Version 1.0 and UTF-8 are the default values
         $isUnnecessary = $isDeclaration && 1 === preg_match('/\sversion\s*=\s*["\']1\.0["\']/', $instruction);
         $this->add($isUnnecessary ? '' : $instruction, strlen($instruction));
     }
 
-    private function doctype(string $doctype, string $subset): void
+    #[\Override]
+    protected function doctype(string $doctype, string $subset): void
     {
         $length = strlen($doctype);
 
@@ -208,16 +164,15 @@ final class Minifier
         $this->add($doctype, $length);
     }
 
-    private function open(string $name, string $attributes, bool $isEmpty, int $length): void
+    #[\Override]
+    protected function open(string $name, array $attributes, bool $isEmpty, int $length): void
     {
-        $this->hasRoot = true;
         $parent = $this->current();
         $namespaces = $parent->namespaces ?? [];
-        preg_match_all('~'.self::ATTRIBUTE.'~', $attributes, $matches, PREG_SET_ORDER);
 
-        foreach ($matches as $match) {
-            if ('xmlns' === $match[1] || str_starts_with($match[1], 'xmlns:')) {
-                $namespaces[substr($match[1], 6)] = strtr(substr($match[2], 1, -1), $this->entities);
+        foreach ($attributes as [$attribute, $value]) {
+            if ('xmlns' === $attribute || str_starts_with($attribute, 'xmlns:')) {
+                $namespaces[substr($attribute, 6)] = strtr(substr($value, 1, -1), $this->entities);
             }
         }
 
@@ -234,12 +189,12 @@ final class Minifier
 
         $this->add('<'.$name);
 
-        foreach ($matches as $match) {
-            $this->attribute($match[1], $match[2], $namespaces, $isSvg ? $localName : null);
+        foreach ($attributes as [$attribute, $value]) {
+            $this->attribute($attribute, $value, $namespaces, $isSvg ? $localName : null);
         }
 
         $keepsText = true === $parent?->keepsText || !$isSvg || in_array($localName, self::WITH_TEXT, true);
-        $element = new Element($name, $namespaces, $isSvg, $keepsText, count($this->output));
+        $element = new Element($namespaces, $isSvg, $keepsText, count($this->output));
         $this->add($isEmpty ? '/>' : '>', $length);
 
         if ($isEmpty) {
@@ -251,19 +206,20 @@ final class Minifier
         $this->open[] = $element;
 
         if ($isSvg && in_array($localName, ['style', 'script'], true)) {
-            $this->code($name, $localName, 1 === preg_match('~\stype\s*=\s*["\'](?!text/css["\']|(?:text|application)/(?:java|ecma)script["\'])~', $attributes));
+            $type = array_find($attributes, static fn(array $attribute): bool => 'type' === $attribute[0]);
+
+            if (null === $type || 1 === preg_match('~^.(?:text/css|(?:text|application)/(?:java|ecma)script).$~D', $type[1])) {
+                $this->code($name, $localName);
+            }
         }
     }
 
-    private function close(string $name, int $length): void
+    #[\Override]
+    protected function close(string $name, int $length): void
     {
         $element = array_pop($this->open);
 
-        if ($name !== $element?->name) {
-            throw $this->error(sprintf('Unexpected "</%s>"', $name));
-        }
-
-        if ($element->isSvg && null === $this->removed && $element->end === count($this->output) - 1) {
+        if (true === $element?->isSvg && null === $this->removed && $element->end === count($this->output) - 1) {
             $this->output[$element->end] = '/>';
             $this->offset += $length;
         } else {
@@ -321,14 +277,14 @@ final class Minifier
     /**
      * Contents of <style> or <script>.
      */
-    private function code(string $element, string $type, bool $isUnknown): void
+    private function code(string $element, string $type): void
     {
         $end = strpos($this->source->code, '</'.$element, $this->offset);
         $contents = substr($this->source->code, $this->offset, (false === $end ? strlen($this->source->code) : $end) - $this->offset);
         $isCdata = 1 === preg_match('~^\s*<!\[CDATA\[((?:(?!\]\]>).)*+)\]\]>\s*$~sD', $contents, $match);
         $code = $isCdata ? $match[1] : $contents;
 
-        if ($isUnknown || !$isCdata && false !== strpbrk($contents, '<&')) {
+        if (!$isCdata && false !== strpbrk($contents, '<&')) {
             return;
         }
 
@@ -375,20 +331,9 @@ final class Minifier
         }
     }
 
-    /**
-     * @param int $length Length of the original code
-     */
-    private function add(string $code, int $length = 0): void
+    #[\Override]
+    protected function add(string $code, int $length = 0): void
     {
-        if (null === $this->removed && '' !== $code) {
-            $this->output[] = $code;
-        }
-
-        $this->offset += $length;
-    }
-
-    private function error(string $message): SyntaxException
-    {
-        return SyntaxException::at($message, $this->source, $this->offset);
+        parent::add(null === $this->removed ? $code : '', $length);
     }
 }
