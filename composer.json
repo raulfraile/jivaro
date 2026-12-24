@@ -1,8 +1,7 @@
 {
     "name": "raulfraile/jivaro",
-    "description": "PHP library to minify CSS, JS and HTML",
-    "version": "1.0.0-beta1",
-    "keywords": ["minify", "css", "js"],
+    "description": "PHP library to minify CSS, JavaScript, HTML, SVG, XML and JSON",
+    "keywords": ["minify", "minifier", "css", "javascript", "js", "html", "svg", "xml", "json"],
     "homepage": "https://github.com/raulfraile/jivaro",
     "type": "library",
     "license": "MIT",
@@ -10,17 +9,39 @@
         {
             "name": "Raul Fraile",
             "email": "raulfraile@gmail.com",
-            "homepage": "http://www.raulfb.com/",
+            "homepage": "https://fraile.dev",
             "role": "Developer"
         }
     ],
     "require": {
-        "php": ">=5.3.0"
+        "php": ">=8.4"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.90",
+        "phpstan/phpstan": "^2.0",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpunit/phpunit": "^12.0"
     },
     "autoload": {
-        "psr-0": {
-            "Jivaro": "src/"
+        "psr-4": {
+            "Jivaro\\": "src/"
         }
     },
-    "minimum-stability": "dev"
+    "autoload-dev": {
+        "psr-4": {
+            "Jivaro\\Tests\\": "tests/"
+        }
+    },
+    "bin": ["bin/jivaro"],
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse",
+        "cs": "php-cs-fixer check --diff",
+        "cs-fix": "php-cs-fixer fix"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
+    }
 }
