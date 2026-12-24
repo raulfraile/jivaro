@@ -79,12 +79,12 @@ final class JsTest extends TestCase
      */
     public static function errorProvider(): iterable
     {
-        yield 'string' => ["a\n= 'b", 'Unexpected "\'" in string, line 2'];
-        yield 'template' => ['`a', 'Unclosed template in string, line 1'];
-        yield 'regular expression' => ['a = /b', 'Invalid regular expression in string, line 1'];
-        yield 'comment' => ['a /* b', 'Unclosed comment in string, line 1'];
-        yield 'missing brace' => ["{\na", 'Missing "}" in string, line 2'];
-        yield 'wrong brace' => ['( }', 'Unexpected "}" in string, line 1'];
+        yield 'string' => ["a\n= 'b", 'Unexpected "\'" on line 2'];
+        yield 'template' => ['`a', 'Unclosed template on line 1'];
+        yield 'regular expression' => ['a = /b', 'Invalid regular expression on line 1'];
+        yield 'comment' => ['a /* b', 'Unclosed comment on line 1'];
+        yield 'missing brace' => ["{\na", 'Missing "}" on line 2'];
+        yield 'wrong brace' => ['( }', 'Unexpected "}" on line 1'];
     }
 
     #[DataProvider('errorProvider')]

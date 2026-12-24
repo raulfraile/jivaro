@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jivaro\Html;
 
+use Jivaro\Css\StyleAttribute;
 use Jivaro\Exception\JivaroException;
 use Jivaro\Minifier as CodeMinifier;
 
@@ -63,7 +64,12 @@ final class Minifier
     private ?string $foreign = null;
     private int $foreignDepth = 0;
 
-    public function __construct(private readonly string $html, private readonly bool $keepComments) {}
+    private readonly bool $keepStyles;
+
+    public function __construct(private readonly string $html, private readonly bool $keepComments)
+    {
+        $this->keepStyles = StyleAttribute::isRead($html);
+    }
 
     public function minify(): string
     {
@@ -164,7 +170,7 @@ final class Minifier
         if ($isClosing) {
             $this->write('</'.substr($tag, 2, strlen($name)).'>', strlen($tag));
         } else {
-            [$minified, $values] = self::minifyAttributes($attributes);
+            [$minified, $values] = $this->minifyAttributes($attributes);
             $this->write('<'.substr($tag, 1, strlen($name)).$minified.'>', strlen($tag));
         }
 
@@ -261,7 +267,7 @@ final class Minifier
     /**
      * @return array{string, array<string, string>} Code of the attributes, and their values
      */
-    private static function minifyAttributes(string $attributes): array
+    private function minifyAttributes(string $attributes): array
     {
         $code = '';
         $values = [];
@@ -271,6 +277,11 @@ final class Minifier
         while (1 === preg_match(self::ATTRIBUTE, $attributes, $match, 0, $offset)) {
             $offset += strlen($match[0]);
             $value = $match[3] ?? null;
+
+            if (null !== $value && !$this->keepStyles && 'style' === strtolower($match[2])) {
+                $value = StyleAttribute::minify($value);
+            }
+
             $code .= ' '.$match[2].(null === $value ? '' : '='.$value);
             $isUnquoted = null !== $value && !in_array($value[0], ['"', "'"], true);
             $values += [strtolower($match[2]) => trim($value ?? '', '"\'')];

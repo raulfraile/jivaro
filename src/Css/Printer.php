@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Jivaro\Css;
 
-use Jivaro\Output;
-use Jivaro\Source;
+use Jivaro\Comment;
 
 /**
  * Writes tokens with as few characters as possible, without changing their meaning.
@@ -14,6 +13,8 @@ use Jivaro\Source;
  */
 final class Printer
 {
+    private string $output = '';
+
     private int $position = 0;
 
     /** Whether the last declaration needs a semicolon if something follows it */
@@ -22,14 +23,27 @@ final class Printer
     /**
      * @param list<Token> $tokens
      */
-    private function __construct(private readonly array $tokens, private readonly Output $output) {}
+    private function __construct(private readonly array $tokens) {}
+
+    public static function minify(string $css): string
+    {
+        return self::print($css, true);
+    }
 
     /**
-     * @param list<Token> $tokens
+     * Minifies the contents of an attribute "style".
      */
-    public static function minify(array $tokens, Output $output): void
+    public static function minifyDeclarations(string $css): string
     {
-        new self($tokens, $output)->printBlock(true);
+        return self::print($css, false);
+    }
+
+    private static function print(string $css, bool $isTop): string
+    {
+        $printer = new self(Lexer::tokenize($css));
+        $printer->printBlock($isTop);
+
+        return $printer->output;
     }
 
     private function printBlock(bool $isTop): void
@@ -89,14 +103,14 @@ final class Printer
         }
 
         if ($terminator->is('{')) {
-            $this->output->writeToken($terminator);
+            $this->output .= $terminator->text;
             ++$this->position;
             $this->printBlock(false);
             // The last semicolon of a block is not needed
             $this->needsSemicolon = false;
-            $this->output->writeToken($this->tokens[$this->position] ?? $terminator->with('}'));
+            $this->output .= '}';
         } elseif ($isTop) {
-            $this->output->writeToken($terminator);
+            $this->output .= $terminator->text;
         } else {
             $this->needsSemicolon = true;
             // printBlock() advances one position, and it has to find the end of the block
@@ -140,11 +154,11 @@ final class Printer
      */
     private function printCustomProperty(int $start, int $end): void
     {
-        $this->output->writeToken($this->tokens[$start]);
+        $this->output .= $this->tokens[$start]->text;
 
         for ($colon = $start + 1; !$this->tokens[$colon]->is(':'); ++$colon);
 
-        $this->output->writeToken($this->tokens[$colon]);
+        $this->output .= $this->tokens[$colon]->text;
 
         $first = $colon + 1;
         $last = $end - 1;
@@ -154,11 +168,11 @@ final class Printer
 
         if ($first > $last && $first > $colon + 1) {
             // "--x: ;" was the only way to write an empty value in the first browsers with custom properties
-            $this->output->write(' ');
+            $this->output .= ' ';
         }
 
         for (; $first <= $last; ++$first) {
-            $this->output->writeToken($this->tokens[$first]);
+            $this->output .= $this->tokens[$first]->text;
         }
     }
 
@@ -182,18 +196,18 @@ final class Printer
             $text = $inValue ? $this->shortenValue($token, $previous) : $token->text;
 
             if (TokenType::Url === $token->type) {
-                $text = 'url('.$token->contents().')';
+                $text = 'url('.self::trimUrl($token->text).')';
             }
 
             if (null !== $previous) {
                 if ($hasSpace && $this->needsSpace($previous, $token, $context, $inValue, $depth)) {
-                    $this->output->write(' ');
+                    $this->output .= ' ';
                 } elseif (($hasSpace || $hasComment) && Lexer::merges($previousText, $text)) {
-                    $this->output->write($hasSpace ? ' ' : '/**/');
+                    $this->output .= $hasSpace ? ' ' : '/**/';
                 }
             }
 
-            $this->output->write($text, $token->source, $token->offset);
+            $this->output .= $text;
 
             $depth += $token->depthChange();
             $inValue = $inValue || Context::Declaration === $context && $token->is(':');
@@ -258,18 +272,26 @@ final class Printer
         return $token->text;
     }
 
+    private static function trimUrl(string $text): string
+    {
+        $url = ltrim(substr($text, 4, -1), " \t\r\n\f");
+
+        // The space after an escape sequence is part of it
+        return (string) preg_replace('/(\\\\[0-9a-f]{1,6}[ \t\r\n\f])?[ \t\r\n\f]*$/iD', '$1', $url);
+    }
+
     private function printComment(Token $comment): void
     {
-        if (Source::isPreservedComment($comment->text)) {
+        if (Comment::isPreserved($comment->text)) {
             $this->flushSemicolon();
-            $this->output->writeToken($comment);
+            $this->output .= $comment->text;
         }
     }
 
     private function flushSemicolon(): void
     {
         if ($this->needsSemicolon) {
-            $this->output->write(';');
+            $this->output .= ';';
             $this->needsSemicolon = false;
         }
     }

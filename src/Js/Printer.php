@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Jivaro\Js;
 
-use Jivaro\Output;
-use Jivaro\Source;
+use Jivaro\Comment;
 
 /**
  * Writes tokens with as few characters as possible, without changing their meaning.
@@ -23,16 +22,14 @@ final class Printer
         '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=',
     ];
 
-    /**
-     * @param list<Token> $tokens
-     */
-    public static function minify(array $tokens, Output $output): void
+    public static function minify(string $js): string
     {
+        $output = '';
         $previous = null;
         $hasSpace = $hasLineBreak = $isLineComment = false;
 
-        foreach ($tokens as $token) {
-            if (TokenType::Whitespace === $token->type || TokenType::Comment === $token->type && !Source::isPreservedComment($token->text)) {
+        foreach (Lexer::tokenize($js) as $token) {
+            if (TokenType::Whitespace === $token->type || TokenType::Comment === $token->type && !Comment::isPreserved($token->text)) {
                 $hasSpace = true;
                 $hasLineBreak = $hasLineBreak || self::hasLineBreak($token->text);
 
@@ -40,12 +37,12 @@ final class Printer
             }
 
             if ($isLineComment || null !== $previous && $hasLineBreak && self::needsLineBreak($previous, $token)) {
-                $output->write("\n");
+                $output .= "\n";
             } elseif (null !== $previous && $hasSpace && self::needsSpace($previous, $token)) {
-                $output->write(' ');
+                $output .= ' ';
             }
 
-            $output->writeToken($token);
+            $output .= $token->text;
 
             $isLineComment = TokenType::Hashbang === $token->type
                 || TokenType::HtmlComment === $token->type
@@ -60,6 +57,8 @@ final class Printer
                 $hasSpace = $hasLineBreak = false;
             }
         }
+
+        return $output;
     }
 
     private static function hasLineBreak(string $text): bool

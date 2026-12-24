@@ -67,10 +67,10 @@ final class CssTest extends TestCase
      */
     public static function errorProvider(): iterable
     {
-        yield 'string' => ["a {\n content: 'a\n}", 'Unclosed string in string, line 2'];
-        yield 'comment' => ["a {}\n\n/* a", 'Unclosed comment in string, line 3'];
-        yield 'brace' => ['a {} }', 'Unexpected "}" in string, line 1'];
-        yield 'parenthesis' => ['a { top: calc(1px }', 'Unexpected "}" in string, line 1'];
+        yield 'string' => ["a {\n content: 'a\n}", 'Unclosed string on line 2'];
+        yield 'comment' => ["a {}\n\n/* a", 'Unclosed comment on line 3'];
+        yield 'brace' => ['a {} }', 'Unexpected "}" on line 1'];
+        yield 'parenthesis' => ['a { top: calc(1px }', 'Unexpected "}" on line 1'];
     }
 
     #[DataProvider('errorProvider')]

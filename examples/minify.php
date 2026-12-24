@@ -6,6 +6,8 @@ use Jivaro\Minifier;
 
 require_once __DIR__.'/../vendor/autoload.php';
 
+echo Minifier::css((string) file_get_contents(__DIR__.'/files/test1.css')).PHP_EOL.PHP_EOL;
+
 echo Minifier::js(<<<'JS'
     // Semicolons are optional
     const add = (a, b) => a + b

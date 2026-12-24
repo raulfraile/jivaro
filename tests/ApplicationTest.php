@@ -19,8 +19,6 @@ final class ApplicationTest extends TestCase
     {
         yield 'file' => [[self::FILES.'/test.css'], '', '.test{background-color:#fff}'];
         yield 'standard input' => [['--type=js'], 'a ( )', 'a()'];
-        yield 'file and standard input' => [[self::FILES.'/test.css', '-'], 'a { }', '.test{background-color:#fff}a{}'];
-        yield 'without minifying' => [['--type', 'js', '--no-minify'], 'a ( )', 'a ( )'];
         yield 'HTML' => [['--type=html'], '<p  a>  <!-- b -->', '<p a> '];
         yield 'HTML with comments' => [['--type=html', '--keep-comments'], '<!-- b -->', '<!-- b -->'];
         yield 'JSON' => [['--type=json'], '{ "a" : 1 }', '{"a":1}'];
@@ -28,8 +26,6 @@ final class ApplicationTest extends TestCase
         yield 'SVG with metadata' => [['--type=svg', '--keep-metadata'], '<svg> <metadata/> </svg>', '<svg><metadata/></svg>'];
         yield 'XML' => [['--type=xml'], '<a > <b /> </a>', '<a> <b/> </a>'];
         yield 'XML without spaces' => [['--type=xml', '--remove-spaces'], '<a> <b /> </a>', '<a><b/></a>'];
-        yield 'imports' => [['--type=css', '--imports', '--root='.self::FILES], '@import "imports/base.css";', 'body{margin:0}'];
-        yield 'embed' => [['--type=css', '--embed=1', '--root', self::FILES], 'a { background: url(img/dot.gif) }', 'a{background:url(img/dot.gif)}'];
     }
 
     /**
@@ -53,12 +49,10 @@ final class ApplicationTest extends TestCase
     {
         $path = sys_get_temp_dir().'/jivaro-'.bin2hex(random_bytes(6)).'.css';
 
-        self::assertSame([0, '', ''], $this->execute(['-o', $path, '--source-map', self::FILES.'/test.css']));
-        self::assertStringStartsWith(".test{background-color:#fff}\n/*# sourceMappingURL=", (string) file_get_contents($path));
-        self::assertJson((string) file_get_contents($path.'.map'));
+        self::assertSame([0, '', ''], $this->execute(['-o', $path, self::FILES.'/test.css']));
+        self::assertSame('.test{background-color:#fff}', file_get_contents($path));
 
         unlink($path);
-        unlink($path.'.map');
     }
 
     /**
@@ -67,16 +61,14 @@ final class ApplicationTest extends TestCase
     public static function errorProvider(): iterable
     {
         yield 'missing file' => [['missing.css'], 1, 'The file "missing.css" does not exist'];
-        yield 'wrong code' => [['--type=js'], 1, 'Missing ")" in string-1.js, line 1'];
+        yield 'wrong code' => [['--type=js'], 1, 'Standard input: Missing ")" on line 1'];
         yield 'unknown option' => [['--unknown'], 2, 'Unknown option: --unknown'];
-        yield 'option with unexpected value' => [['--imports=a'], 2, 'Unknown option: --imports=a'];
+        yield 'option with unexpected value' => [['--keep-comments=a'], 2, 'Unknown option: --keep-comments=a'];
         yield 'option without value' => [['--type'], 2, '--type needs a value'];
         yield 'unknown type' => [['a.txt'], 2, 'Use --type'];
-        yield 'option of other type' => [['--type=js', '--imports'], 2, '--imports can\'t be used with js'];
-        yield 'source map without file' => [['--type=js', '--source-map'], 2, '--source-map needs --output'];
-        yield 'several HTML files' => [['a.html', 'b.html'], 2, 'can\'t be combined'];
-        yield 'several JSON files' => [['a.webmanifest', 'b.json'], 2, 'JSON files can\'t be combined'];
-        yield 'wrong size' => [['--type=css', '--embed=a'], 2, 'must be a number'];
+        yield 'several files' => [['a.html', 'b.html'], 2, 'Only one file'];
+        yield 'option of other type' => [['--type=js', '--keep-comments'], 2, '--keep-comments can\'t be used with js'];
+        yield 'directory that does not exist' => [['--type=css', '-o', 'missing/a.css', self::FILES.'/test.css'], 1, 'can\'t be written'];
     }
 
     /**

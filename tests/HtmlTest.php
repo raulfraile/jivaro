@@ -32,9 +32,14 @@ final class HtmlTest extends TestCase
         yield 'attributes' => ["<a  href = 'b  c'\n  d  e=f  >g</a >", "<a href='b  c' d e=f>g</a>"];
         yield 'unquoted value before a slash' => ['<br  a=b /><br  a="b"  />', '<br a=b /><br a="b"/>'];
         yield 'attributes with ">"' => ['<a b="c > d"  e>f</a>', '<a b="c > d" e>f</a>'];
+        yield 'inline styles' => ['<p style=" color : #ffffff ; top: 0.5px; "  STYLE=\'content: "a  b" ; \'>', '<p style="color:#fff;top:.5px" STYLE=\'content:"a  b"\'>'];
+        yield 'inline styles with entities' => ['<p style="font: &quot;a&quot; ;">', '<p style="font: &quot;a&quot; ;">'];
+        yield 'inline styles with templates' => ['<p style="color: {{ a }};">', '<p style="color: {{ a }};">'];
+        yield 'wrong inline styles' => ['<p style="a: ) ;">', '<p style="a: ) ;">'];
+        yield 'inline styles used by selectors' => ['<style>[style*="top: 0"]{left:0}</style><p style="top: 0">', '<style>[style*="top: 0"]{left:0}</style><p style="top: 0">'];
         yield 'preformatted' => ['<pre>  a  <b>  c  </b> <!-- d --></pre>  e', '<pre>  a  <b>  c  </b> <!-- d --></pre> e'];
         yield 'textarea' => ['<textarea>  a  <!-- b --></textarea>', '<textarea>  a  <!-- b --></textarea>'];
-        yield 'white-space' => ['<p style="white-space: pre">  a  <p>  b  </p>  </p>  c', '<p style="white-space: pre">  a  <p>  b  </p>  </p> c'];
+        yield 'white-space' => ['<p style="white-space: pre">  a  <p>  b  </p>  </p>  c', '<p style="white-space:pre">  a  <p>  b  </p>  </p> c'];
         yield 'noscript' => ['<noscript><!-- </noscript>  a', '<noscript><!-- </noscript> a'];
         yield 'styles' => ['<style> a { top: 0 } </style>', '<style>a{top:0}</style>'];
         yield 'scripts' => ['<script> a ( "<b>" ) </script><script type="module"> a ( ) </script>', '<script>a("<b>")</script><script type="module">a()</script>'];

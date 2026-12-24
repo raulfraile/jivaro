@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Jivaro\Svg;
 
+use Jivaro\Css\StyleAttribute;
 use Jivaro\Exception\JivaroException;
 use Jivaro\Minifier as CodeMinifier;
-use Jivaro\Source;
 use Jivaro\Xml\Reader;
 
 /**
@@ -70,10 +70,13 @@ final class Minifier extends Reader
 
     private bool $keepMetadata = false;
 
-    public static function minify(Source $source, bool $keepMetadata): string
+    private bool $keepStyles = false;
+
+    public static function minify(string $svg, bool $keepMetadata): string
     {
-        $minifier = new self($source);
-        $minifier->keepMetadata = $keepMetadata || self::dependsOnStructure($source->code);
+        $minifier = new self($svg);
+        $minifier->keepMetadata = $keepMetadata || self::dependsOnStructure($svg);
+        $minifier->keepStyles = StyleAttribute::isRead($svg);
         $minifier->read();
 
         return $minifier->join();
@@ -209,7 +212,7 @@ final class Minifier extends Reader
             $type = array_find($attributes, static fn(array $attribute): bool => 'type' === $attribute[0]);
 
             if (null === $type || 1 === preg_match('~^.(?:text/css|(?:text|application)/(?:java|ecma)script).$~D', $type[1])) {
-                $this->code($name, $localName);
+                $this->minifyCode($name, $localName);
             }
         }
     }
@@ -251,6 +254,10 @@ final class Minifier extends Reader
             $value = $value[0].self::minifyCoordinates(substr($value, 1, -1)).$value[0];
         }
 
+        if ('style' === $name && null !== $element && !$this->keepStyles) {
+            $value = StyleAttribute::minify($value);
+        }
+
         $this->add(' '.$name.'='.$value);
     }
 
@@ -277,10 +284,10 @@ final class Minifier extends Reader
     /**
      * Contents of <style> or <script>.
      */
-    private function code(string $element, string $type): void
+    private function minifyCode(string $element, string $type): void
     {
-        $end = strpos($this->source->code, '</'.$element, $this->offset);
-        $contents = substr($this->source->code, $this->offset, (false === $end ? strlen($this->source->code) : $end) - $this->offset);
+        $end = strpos($this->code, '</'.$element, $this->offset);
+        $contents = substr($this->code, $this->offset, (false === $end ? strlen($this->code) : $end) - $this->offset);
         $isCdata = 1 === preg_match('~^\s*<!\[CDATA\[((?:(?!\]\]>).)*+)\]\]>\s*$~sD', $contents, $match);
         $code = $isCdata ? $match[1] : $contents;
 
@@ -301,11 +308,11 @@ final class Minifier extends Reader
 
     private function hasLicense(string $element, bool $isEmpty): bool
     {
-        $end = $isEmpty ? false : strpos($this->source->code, '</'.$element, $this->offset);
+        $end = $isEmpty ? false : strpos($this->code, '</'.$element, $this->offset);
 
         return false !== $end && 1 === preg_match(
             '/licen[sc]e|rights|copyright/i',
-            substr($this->source->code, $this->offset, $end - $this->offset),
+            substr($this->code, $this->offset, $end - $this->offset),
         );
     }
 

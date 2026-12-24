@@ -36,9 +36,9 @@ final class JsonTest extends TestCase
      */
     public static function errorProvider(): iterable
     {
-        yield 'empty' => ['', 'Unexpected end in string, line 1'];
-        yield 'not closed' => ["{\n\"a\": [1", 'Unexpected end in string, line 2'];
-        yield 'comma at the end' => ["[\n1,\n]", 'Unexpected "]" in string, line 3'];
+        yield 'empty' => ['', 'Unexpected end on line 1'];
+        yield 'not closed' => ["{\n\"a\": [1", 'Unexpected end on line 2'];
+        yield 'comma at the end' => ["[\n1,\n]", 'Unexpected "]" on line 3'];
         yield 'comma at the end of an object' => ['{"a": 1,}', 'Unexpected "}"'];
         yield 'missing colon' => ['{"a" 1}', 'Unexpected "1"'];
         yield 'missing comma' => ['[1 2]', 'Unexpected "2"'];

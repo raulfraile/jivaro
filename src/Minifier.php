@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Jivaro;
 
 /**
- * Minifies strings. To combine files or generate source maps, use Bundle.
+ * Reduces the size of code, without changing its behaviour.
  */
 final class Minifier
 {
@@ -14,10 +14,7 @@ final class Minifier
      */
     public static function css(string $css): string
     {
-        $output = new Output();
-        Css\Printer::minify(Css\Lexer::tokenize(new Source($css)), $output);
-
-        return $output->code;
+        return Css\Printer::minify(self::withoutBom($css));
     }
 
     /**
@@ -25,10 +22,7 @@ final class Minifier
      */
     public static function js(string $js): string
     {
-        $output = new Output();
-        Js\Printer::minify(Js\Lexer::tokenize(new Source($js))->tokens, $output);
-
-        return $output->code;
+        return Js\Printer::minify(self::withoutBom($js));
     }
 
     /**
@@ -38,7 +32,7 @@ final class Minifier
      */
     public static function json(string $json): string
     {
-        return Json\Minifier::minify(new Source($json));
+        return Json\Minifier::minify(self::withoutBom($json));
     }
 
     /**
@@ -51,7 +45,7 @@ final class Minifier
      */
     public static function svg(string $svg, bool $keepMetadata = false): string
     {
-        return Svg\Minifier::minify(new Source($svg), $keepMetadata);
+        return Svg\Minifier::minify(self::withoutBom($svg), $keepMetadata);
     }
 
     /**
@@ -65,7 +59,7 @@ final class Minifier
      */
     public static function xml(string $xml, bool $removeSpaces = false): string
     {
-        return Xml\Minifier::minify(new Source($xml), $removeSpaces);
+        return Xml\Minifier::minify(self::withoutBom($xml), $removeSpaces);
     }
 
     /**
@@ -76,5 +70,10 @@ final class Minifier
     public static function html(string $html, bool $keepComments = false): string
     {
         return new Html\Minifier($html, $keepComments)->minify();
+    }
+
+    private static function withoutBom(string $code): string
+    {
+        return str_starts_with($code, "\u{FEFF}") ? substr($code, 3) : $code;
     }
 }

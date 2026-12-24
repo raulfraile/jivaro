@@ -6,7 +6,6 @@ namespace Jivaro\Xml;
 
 use Jivaro\Exception\SyntaxException;
 use Jivaro\Exception\UnsupportedException;
-use Jivaro\Source;
 
 /**
  * Reads the parts of an XML document in order, checking its structure.
@@ -30,7 +29,7 @@ abstract class Reader
 
     private bool $hasRoot = false;
 
-    final protected function __construct(protected readonly Source $source) {}
+    final protected function __construct(protected readonly string $code) {}
 
     abstract protected function text(string $text): void;
 
@@ -56,7 +55,7 @@ abstract class Reader
 
     final protected function read(): void
     {
-        $code = $this->source->code;
+        $code = $this->code;
         $length = strlen($code);
 
         if (str_starts_with($code, "\xFF\xFE") || str_starts_with($code, "\xFE\xFF")) {
@@ -147,11 +146,11 @@ abstract class Reader
 
     private function unsupported(string $encoding): UnsupportedException
     {
-        return new UnsupportedException(sprintf('Only UTF-8 is supported, but %s uses %s', $this->source->name, $encoding));
+        return new UnsupportedException(sprintf('Only UTF-8 is supported, but the code uses %s', $encoding));
     }
 
     private function error(string $message): SyntaxException
     {
-        return SyntaxException::at($message, $this->source, $this->offset);
+        return SyntaxException::at($message, $this->code, $this->offset);
     }
 }

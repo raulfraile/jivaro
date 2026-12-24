@@ -1,78 +1,22 @@
 # Usage
 
-## Strings
-
-`Jivaro\Minifier` has static methods that receive and return strings: `css()`, `js()`, `html()`, `svg()`,
-`xml()` and `json()`.
-
-## Bundles
-
-`Jivaro\Bundle` combines files and strings. Bundles are immutable: each method returns a new one.
+`Jivaro\Minifier` has static methods that receive and return strings: `css()`, `js()`, `html()`, `svg()`, `xml()` and
+`json()`.
 
 ```php
-$result = Bundle::js()
-    ->withFile('assets/jquery.js')
-    ->withString('jQuery.noConflict();')
-    ->minify();
-
-$result->code;                                 // Also (string) $result
-$result->sourceMap;                            // Convert it to a string to get the JSON
-$result->save('public/app.js');
-$result->save('public/app.js', sourceMap: true);  // Also saves public/app.js.map
+file_put_contents('app.min.css', Minifier::css(file_get_contents('app.css')));
 ```
-
-Use `combine()` instead of `minify()` to join the files without minifying them.
 
 ## CSS
 
 Comments and unneeded spaces and semicolons are removed, and some colors and numbers are shortened. The values of custom
 properties are not changed, as JavaScript can read them.
 
-### Root directory
-
-```php
-Bundle::css(root: 'public')
-```
-
-Imported and embedded files must be inside the root directory, which is the current one by default. Otherwise, an
-`UnsupportedException` is thrown. It is also the directory for addresses that start with `/`, and for the relative
-addresses of `withString()`.
-
-### Imports
-
-`withImports()` replaces the imports of local files with their contents, keeping their conditions:
-
-```css
-@import "print.css" print;  /* @media print { ... } */
-```
-
-Nothing is downloaded. Imports of other servers are kept, and so are these ones, because the result would be different:
-
-- Imports before one that is kept
-- Files with `@namespace`, or imported from a file with it
-- Files with conditions that contain imports that are kept
-- Imports with unknown conditions
-
-All the imports must be at the beginning of a stylesheet. So, if a file that is not the first one has imports that are
-kept, they are moved before the rules of the previous files.
-
-### Embedded files
-
-`withEmbeddedFiles()` replaces the addresses of images and fonts with data URIs. Files over 8 KB are not embedded, but
-you can choose another size: `withEmbeddedFiles(maxBytes: 20_000)`.
-
-### Relative addresses
-
-`save()` adapts relative addresses to the directory of the new file. In `$result->code`, they are relative to the
-directory of the first file.
-
 ## JavaScript
 
 Comments and unneeded spaces are removed. Line breaks are kept if they could be needed, as semicolons are optional.
 
 - A file with an error in its structure, such as a missing `}`, throws a `SyntaxException`. Other errors are not detected.
-- Modules can be minified, but not combined: an `UnsupportedException` is thrown.
-- If the first file starts with `"use strict"`, it affects all the combined files.
 - Comments for other tools, such as `/* webpackChunkName */` or `/* @__PURE__ */`, are removed. Run those tools before.
 
 ## HTML
@@ -95,7 +39,7 @@ The data of design programs is kept if the file has scripts, or styles with sele
 the scripts or styles of your page use it, for example the names of Inkscape layers, use
 `Minifier::svg($svg, keepMetadata: true)`.
 
-The file must be valid XML, in UTF-8. SVG images embedded in CSS are minified too.
+The file must be valid XML, in UTF-8.
 
 ## XML
 
@@ -119,6 +63,17 @@ The file must be valid XML, in UTF-8.
 Only spaces are removed, so large numbers and repeated keys are not changed. The code is validated, and comments are not
 allowed.
 
+Indentation uses many tokens in the context of LLMs, so this is useful before sending data to them. In a test with 300
+`package.json` files, they had 25% fewer tokens.
+
+## Inline styles
+
+The attributes `style` of HTML and SVG are minified, unless they have entities, template variables such as `{{ color }}`
+or errors.
+
+Selectors such as `[style*="color: red"]` depend on the exact text of the attribute. If the document has one, or a script
+that reads the attribute, its styles are not changed. Jivaro can't know if there are any in other files.
+
 ## Preserved comments
 
 In CSS and JavaScript, comments that start with `/*!` or contain `@license` or `@preserve` are kept. In HTML, SVG and XML, the
@@ -130,28 +85,21 @@ All the exceptions implement `Jivaro\Exception\JivaroException`:
 
 | Exception | Reason |
 |---|---|
-| `SyntaxException` | The code is not valid. It has the properties `sourceName` and `sourceLine` |
-| `FileNotFoundException` | A file does not exist or can't be read |
-| `UnsupportedException` | The code can't be processed without changing its behaviour |
-| `WriteException` | The result can't be saved |
+| `SyntaxException` | The code is not valid. It has the property `sourceLine` |
+| `UnsupportedException` | SVG or XML in an encoding other than UTF-8 |
 
 ## Command line
 
 ```
-jivaro [options] [file...]
+jivaro [options] [file]
 ```
 
-Without files, it reads the standard input. `-` also means the standard input.
+Without a file, it reads the standard input.
 
 | Option | Description |
 |---|---|
 | `-o`, `--output=FILE` | Save the result in a file, instead of printing it |
-| `--type=TYPE` | `css`, `js`, `html`, `svg`, `xml` or `json`. By default, the extension of the first file |
-| `--source-map` | Save a source map next to the output file |
-| `--no-minify` | Only combine the files |
-| `--imports` | CSS: replace the imports of local files with their contents |
-| `--embed[=BYTES]` | CSS: embed images and fonts, up to a size |
-| `--root=DIR` | CSS: directory with all the imported and embedded files |
+| `--type=TYPE` | `css`, `js`, `html`, `svg`, `xml` or `json`. By default, the extension of the file |
 | `--keep-comments` | HTML: do not remove comments |
 | `--keep-metadata` | SVG: do not remove the data of design programs |
 | `--remove-spaces` | XML: remove the spaces between elements |

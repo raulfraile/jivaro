@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Jivaro\Js;
 
-use Jivaro\Source;
-
 /**
  * @internal
  */
@@ -18,8 +16,6 @@ final readonly class Token
     public function __construct(
         public TokenType $type,
         public string $text,
-        public Source $source,
-        public int $offset,
         public bool $endsStatement = false,
     ) {}
 

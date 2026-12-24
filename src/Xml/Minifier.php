@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Jivaro\Xml;
 
-use Jivaro\Source;
-
 /**
  * Minifies any XML document, without knowing the meaning of its elements.
  *
@@ -21,11 +19,11 @@ final class Minifier extends Reader
     /** Browsers do not understand elements such as "<p/>" if they read the document as HTML */
     private bool $isHtml = false;
 
-    public static function minify(Source $source, bool $removeSpaces): string
+    public static function minify(string $xml, bool $removeSpaces): string
     {
-        $minifier = new self($source);
+        $minifier = new self($xml);
         $minifier->removeSpaces = $removeSpaces;
-        $minifier->isHtml = str_contains($source->code, 'http://www.w3.org/1999/xhtml');
+        $minifier->isHtml = str_contains($xml, 'http://www.w3.org/1999/xhtml');
         $minifier->read();
 
         return implode('', $minifier->output);

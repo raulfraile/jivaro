@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Jivaro\Json;
 
 use Jivaro\Exception\SyntaxException;
-use Jivaro\Source;
 
 /**
  * Removes the spaces of JSON. It does not decode the values, as that would change large numbers and repeated keys.
@@ -16,7 +15,7 @@ final class Minifier
 {
     private const string TOKEN = '~\G[ \t\r\n]*+([{}\[\],:]|"(?:[^"\\\\\x00-\x1F]++|\\\\(?:["\\\\/bfnrt]|u[0-9a-fA-F]{4}))*+"|-?(?:0|[1-9][0-9]*+)(?:\.[0-9]++)?(?:[eE][+\-]?[0-9]++)?|true|false|null)?~';
 
-    public static function minify(Source $source): string
+    public static function minify(string $json): string
     {
         $output = '';
         $offset = 0;
@@ -24,7 +23,7 @@ final class Minifier
         $open = [];
         $expected = Expected::Value;
 
-        while (1 === preg_match(self::TOKEN, $source->code, $match, 0, $offset) && isset($match[1])) {
+        while (1 === preg_match(self::TOKEN, $json, $match, 0, $offset) && isset($match[1])) {
             $token = $match[1];
             $container = $open[count($open) - 1] ?? null;
 
@@ -59,14 +58,14 @@ final class Minifier
             $offset += strlen($match[0]);
         }
 
-        $offset += strspn($source->code, " \t\r\n", $offset);
+        $offset += strspn($json, " \t\r\n", $offset);
 
-        if ($offset < strlen($source->code)) {
-            throw SyntaxException::unexpected($source, $offset);
+        if ($offset < strlen($json)) {
+            throw SyntaxException::unexpected($json, $offset);
         }
 
         if ([] !== $open || Expected::CommaOrEnd !== $expected) {
-            throw SyntaxException::at('Unexpected end', $source, $offset);
+            throw SyntaxException::at('Unexpected end', $json, $offset);
         }
 
         return $output;

@@ -59,14 +59,14 @@ final class XmlTest extends TestCase
     public function testUtf16(): void
     {
         $this->expectException(UnsupportedException::class);
-        $this->expectExceptionMessage('string uses UTF-16');
+        $this->expectExceptionMessage('the code uses UTF-16');
         Minifier::xml("\xFF\xFE<\0a\0/\0>\0");
     }
 
     public function testErrors(): void
     {
         $this->expectException(SyntaxException::class);
-        $this->expectExceptionMessage('Unexpected "</a>" in string, line 2');
+        $this->expectExceptionMessage('Unexpected "</a>" on line 2');
         Minifier::xml("<a>\n<b></a>");
     }
 }

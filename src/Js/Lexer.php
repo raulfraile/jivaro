@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Jivaro\Js;
 
 use Jivaro\Exception\SyntaxException;
-use Jivaro\Source;
 
 /**
  * Splits JavaScript into tokens. Joining the text of the tokens gives the original code.
@@ -63,22 +62,23 @@ final class Lexer
 
     private bool $hasLineBreak = true;
 
-    private bool $isModule = false;
-
     private int $offset = 0;
 
-    private function __construct(private readonly Source $source)
+    private function __construct(private readonly string $code)
     {
         $this->closed = new Scope('', isBlock: true);
         $this->scopes = [$this->closed];
     }
 
-    public static function tokenize(Source $source): Script
+    /**
+     * @return list<Token>
+     */
+    public static function tokenize(string $code): array
     {
-        $lexer = new self($source);
+        $lexer = new self($code);
         $lexer->run();
 
-        return new Script($lexer->tokens, $lexer->isModule);
+        return $lexer->tokens;
     }
 
     private function run(): void
@@ -87,7 +87,7 @@ final class Lexer
         static $types = null;
         $types ??= array_column(TokenType::cases(), null, 'name');
 
-        $code = $this->source->code;
+        $code = $this->code;
         $length = strlen($code);
 
         if (1 === preg_match('/^#!'.self::REST_OF_LINE.'/', $code, $match)) {
@@ -116,7 +116,7 @@ final class Lexer
 
             if (1 !== preg_match(self::PATTERN, $code, $match, 0, $this->offset) || !isset($match['MARK'])) {
                 throw PREG_NO_ERROR === preg_last_error()
-                    ? SyntaxException::unexpected($this->source, $this->offset)
+                    ? SyntaxException::unexpected($this->code, $this->offset)
                     : $this->error(preg_last_error_msg());
             }
 
@@ -149,7 +149,7 @@ final class Lexer
 
     private function readTemplate(bool $continues): void
     {
-        if (1 !== preg_match(self::TEMPLATE, $this->source->code, $match, 0, $this->offset)) {
+        if (1 !== preg_match(self::TEMPLATE, $this->code, $match, 0, $this->offset)) {
             throw $this->error('Unclosed template');
         }
 
@@ -215,12 +215,6 @@ final class Lexer
                 break;
             case 'yield':
                 $this->expectsExpression = $this->isInGenerator();
-
-                break;
-            case 'import':
-            case 'export':
-                $this->isModule = $this->isModule || $startsStatement && 1 === count($this->scopes)
-                    && 1 !== preg_match('~\G(?:\s|/\*.*?\*/)*+(?:\(|\.\s*+(?!meta\b))~s', $this->source->code, $match, 0, $this->offset);
 
                 break;
         }
@@ -399,7 +393,7 @@ final class Lexer
 
     private function add(TokenType $type, string $text, bool $endsStatement = false): void
     {
-        $token = new Token($type, $text, $this->source, $this->offset, $endsStatement);
+        $token = new Token($type, $text, $endsStatement);
         $this->tokens[] = $token;
         $this->offset += strlen($text);
 
@@ -413,6 +407,6 @@ final class Lexer
 
     private function error(string $message): SyntaxException
     {
-        return SyntaxException::at($message, $this->source, $this->offset);
+        return SyntaxException::at($message, $this->code, $this->offset);
     }
 }

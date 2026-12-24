@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Jivaro\Cli;
 
-use Jivaro\Bundle;
 use Jivaro\Exception\JivaroException;
 use Jivaro\Minifier;
-use Jivaro\Path;
-use Jivaro\Result;
 
 /**
  * Command line tool.
@@ -18,19 +15,14 @@ use Jivaro\Result;
 final readonly class Application
 {
     private const string HELP = <<<'TEXT'
-        Minifies and combines CSS and JavaScript, and minifies HTML, SVG, XML and JSON.
+        Minifies CSS, JavaScript, HTML, SVG, XML and JSON.
 
-        Usage: jivaro [options] [file...]
+        Usage: jivaro [options] [file]
 
-        Without files, it reads the standard input.
+        Without a file, it reads the standard input.
 
           -o, --output=FILE    Save the result in a file, instead of printing it
           --type=TYPE          css, js, html, svg, xml or json. By default, the extension of the file
-          --source-map         Save a source map next to the output file
-          --no-minify          Only combine the files
-          --imports            CSS: replace the imports of local files with their contents
-          --embed[=BYTES]      CSS: embed images and fonts, up to a size (8192 by default)
-          --root=DIR           CSS: directory with all the imported and embedded files
           --keep-comments      HTML: do not remove comments
           --keep-metadata      SVG: do not remove the data of design programs
           --remove-spaces      XML: remove the spaces between elements
@@ -38,7 +30,7 @@ final readonly class Application
 
         TEXT;
 
-    private const array FLAGS = ['source-map', 'no-minify', 'imports', 'embed', 'keep-comments', 'keep-metadata', 'remove-spaces', 'help'];
+    private const array FLAGS = ['keep-comments', 'keep-metadata', 'remove-spaces', 'help'];
     private const array EXTENSIONS = [
         'atom' => 'xml',
         'cjs' => 'js',
@@ -52,7 +44,7 @@ final readonly class Application
         'xsd' => 'xml',
         'xsl' => 'xml',
     ];
-    private const array WITH_VALUE = ['output', 'type', 'root'];
+    private const array WITH_VALUE = ['output', 'type'];
 
     /**
      * @param resource $input
@@ -84,7 +76,7 @@ final readonly class Application
             fwrite($this->errors, $exception->getMessage()."\nRun \"jivaro --help\" to see the options.\n");
 
             return 2;
-        } catch (JivaroException $exception) {
+        } catch (FileException $exception) {
             fwrite($this->errors, $exception->getMessage()."\n");
 
             return 1;
@@ -125,7 +117,7 @@ final readonly class Application
                 if (null === $value || '' === $value) {
                     throw new UsageException(sprintf('The option --%s needs a value.', $name));
                 }
-            } elseif (!in_array($name, self::FLAGS, true) || null !== $value && 'embed' !== $name) {
+            } elseif (!in_array($name, self::FLAGS, true) || null !== $value) {
                 throw new UsageException(sprintf('Unknown option: %s', $argument));
             }
 
@@ -144,12 +136,10 @@ final readonly class Application
         $type = strtolower($options['type'] ?? pathinfo($files[0] ?? '', PATHINFO_EXTENSION));
         $type = self::EXTENSIONS[$type] ?? $type;
         $allowed = match ($type) {
-            'css' => ['source-map', 'no-minify', 'imports', 'embed', 'root'],
-            'js' => ['source-map', 'no-minify'],
+            'css', 'js', 'json' => [],
             'html' => ['keep-comments'],
             'svg' => ['keep-metadata'],
             'xml' => ['remove-spaces'],
-            'json' => [],
             default => throw new UsageException('Use --type with css, js, html, svg, xml or json.'),
         };
 
@@ -159,74 +149,41 @@ final readonly class Application
             }
         }
 
-        if (isset($options['source-map']) && !isset($options['output'])) {
-            throw new UsageException('The option --source-map needs --output.');
+        if (count($files) > 1) {
+            throw new UsageException('Only one file can be minified each time.');
         }
 
-        if (!in_array($type, ['css', 'js'], true)) {
-            if (count($files) > 1) {
-                throw new UsageException(sprintf('%s files can\'t be combined.', strtoupper($type)));
-            }
+        $file = $files[0] ?? '-';
+        $code = $this->read($file);
 
-            $code = $this->read($files[0] ?? '-');
+        try {
             $code = match ($type) {
+                'css' => Minifier::css($code),
+                'js' => Minifier::js($code),
                 'html' => Minifier::html($code, isset($options['keep-comments'])),
                 'svg' => Minifier::svg($code, isset($options['keep-metadata'])),
                 'xml' => Minifier::xml($code, isset($options['remove-spaces'])),
                 'json' => Minifier::json($code),
             };
-
-            if (isset($options['output'])) {
-                Path::write($options['output'], $code);
-            } else {
-                fwrite($this->output, $code);
-            }
-
-            return;
+        } catch (JivaroException $exception) {
+            throw new FileException(('-' === $file ? 'Standard input' : $file).': '.$exception->getMessage(), previous: $exception);
         }
 
-        $result = $this->bundle($type, $options, [] === $files ? ['-'] : $files);
-
-        if (isset($options['output'])) {
-            $result->save($options['output'], isset($options['source-map']));
-        } else {
-            fwrite($this->output, $result->code);
+        if (!isset($options['output'])) {
+            fwrite($this->output, $code);
+        } elseif (false === @file_put_contents($options['output'], $code)) {
+            throw new FileException(sprintf('The file "%s" can\'t be written', $options['output']));
         }
-    }
-
-    /**
-     * @param array<string, string> $options
-     * @param list<string>          $files
-     */
-    private function bundle(string $type, array $options, array $files): Result
-    {
-        if ('js' === $type) {
-            $bundle = Bundle::js();
-        } else {
-            $bundle = Bundle::css($options['root'] ?? null);
-
-            if (isset($options['imports'])) {
-                $bundle = $bundle->withImports();
-            }
-
-            if (isset($options['embed'])) {
-                if ('' !== $options['embed'] && !ctype_digit($options['embed'])) {
-                    throw new UsageException('The value of --embed must be a number of bytes.');
-                }
-
-                $bundle = $bundle->withEmbeddedFiles('' === $options['embed'] ? 8192 : (int) $options['embed']);
-            }
-        }
-
-        foreach ($files as $file) {
-            $bundle = '-' === $file ? $bundle->withString($this->read($file)) : $bundle->withFile($file);
-        }
-
-        return isset($options['no-minify']) ? $bundle->combine() : $bundle->minify();
     }
 
     private function read(string $file): string
     {
-        return '-' === $file ? (string) stream_get_contents($this->input) : Path::read($file);
+        $code = '-' === $file ? stream_get_contents($this->input) : (is_file($file) ? @file_get_contents($file) : false);
+
+        if (false === $code) {
+            throw new FileException(sprintf('The file "%s" does not exist or can\'t be read', $file));
+        }
+
+        return $code;
     }
 }

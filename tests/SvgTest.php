@@ -34,6 +34,7 @@ final class SvgTest extends TestCase
         yield 'paths' => ['<svg><path d=" M 10 , 20 L -1 -2.5 a 1 1 0 01 1e-5 .5 z "/></svg>', '<svg><path d="M10 20L-1-2.5a1 1 0 01 1e-5 .5z"/></svg>'];
         yield 'wrong paths' => ['<svg><path d="M 1 1 L 2,, 2"/><path d="M , 1"/></svg>', '<svg><path d="M 1 1 L 2,, 2"/><path d="M , 1"/></svg>'];
         yield 'points' => ['<svg><polygon points="0, 1  2,-3"/><g points="0, 1"/></svg>', '<svg><polygon points="0 1 2-3"/><g points="0, 1"/></svg>'];
+        yield 'inline styles' => ['<svg style="fill: #ffffff ; stroke:none;"/>', '<svg style="fill:#fff;stroke:none"/>'];
         yield 'styles' => ['<svg><style> a { top: 0 } </style></svg>', '<svg><style>a{top:0}</style></svg>'];
         yield 'styles in CDATA' => ['<svg><style><![CDATA[ a > b { top: 0 } ]]></style></svg>', '<svg><style>a>b{top:0}</style></svg>'];
         yield 'scripts' => ['<svg><script><![CDATA[ a ( b < c ) ]]></script></svg>', '<svg><script><![CDATA[a(b<c)]]></script></svg>'];
@@ -99,8 +100,8 @@ final class SvgTest extends TestCase
     public static function errorProvider(): iterable
     {
         yield 'empty' => ['', 'Missing root element'];
-        yield 'missing end' => ["<svg>\n<g>", 'Missing "</g>" in string, line 2'];
-        yield 'wrong end' => ["<svg>\n<g></svg>", 'Unexpected "</svg>" in string, line 2'];
+        yield 'missing end' => ["<svg>\n<g>", 'Missing "</g>" on line 2'];
+        yield 'wrong end' => ["<svg>\n<g></svg>", 'Unexpected "</svg>" on line 2'];
         yield 'attribute without quotes' => ['<svg a=b/>', 'Unexpected "<"'];
         yield 'two roots' => ['<svg/><svg/>', 'Unexpected "<"'];
         yield 'text' => ['a<svg/>', 'Unexpected text'];
