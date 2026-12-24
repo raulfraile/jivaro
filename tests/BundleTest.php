@@ -18,12 +18,14 @@ final class BundleTest extends TestCase
 
     private string $directory;
 
+    #[\Override]
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir().'/jivaro-'.bin2hex(random_bytes(6));
         mkdir($this->directory);
     }
 
+    #[\Override]
     protected function tearDown(): void
     {
         array_map(unlink(...), glob($this->directory.'/*') ?: []);

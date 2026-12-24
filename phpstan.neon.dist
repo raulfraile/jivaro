@@ -3,6 +3,7 @@ includes:
 
 parameters:
     level: max
+    checkMissingOverrideMethodAttribute: true
     paths:
         - bin/jivaro
         - examples
