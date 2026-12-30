@@ -72,7 +72,9 @@ abstract class Reader
 
                 $this->text($text);
             } elseif (1 === preg_match('~\G<!--.*?-->~s', $code, $match, 0, $this->offset)) {
-                $this->add(str_starts_with($match[0], '<!--!') ? $match[0] : '', strlen($match[0]));
+                // "]]>" is not allowed in the text, so "]]<!-- -->>" needs the comment
+                $comment = $this->offset > 0 && ']' === $code[$this->offset - 1] ? '<!---->' : '';
+                $this->add(str_starts_with($match[0], '<!--!') ? $match[0] : $comment, strlen($match[0]));
             } elseif (1 === preg_match('~\G<!\[CDATA\[.*?\]\]>~s', $code, $match, 0, $this->offset) && [] !== $this->names) {
                 $this->cdata($match[0]);
             } elseif (1 === preg_match('~\G<\?.*?\?>~s', $code, $match, 0, $this->offset)) {

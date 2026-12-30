@@ -20,6 +20,8 @@ final class HtmlTest extends TestCase
         yield 'line breaks' => ["<p>\n  a\n  b</p>", "<p>\na\nb</p>"];
         yield 'non-breaking spaces' => ["a\u{A0}\u{A0}b", "a\u{A0}\u{A0}b"];
         yield 'comments' => ['a <!-- b --> c<!---->d', 'a cd'];
+        yield 'comments that separate a tag' => ['<<!-- a --><!-- b -->script>c<<!-- d -->/script>', '<<!---->script>c<<!---->/script>'];
+        yield 'comments that separate an entity' => ['&<!-- a -->lt; &#6<!-- b -->0; &l<!-- c -->t; & <!-- d -->lt;', '&<!---->lt; &#6<!---->0; &l<!---->t; & lt;'];
         yield 'conditional comments' => ['<!--[if IE]>  <p>  <![endif]--> <!--! a -->', '<!--[if IE]>  <p>  <![endif]--> <!--! a -->'];
         yield 'head' => [
             "<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=utf-8>\n  <title> a  b </title>\n</head>\n<body>\n  a\n</body>\n</html>\n",
@@ -52,6 +54,10 @@ final class HtmlTest extends TestCase
         yield 'SVG' => ['<svg><style> a &gt; b { top: 0 } </style><style/>  a</svg>', '<svg><style> a &gt; b { top: 0 } </style><style/> a</svg>'];
         yield 'text with "<"' => ['1 <  2 <3', '1 < 2 <3'];
         yield 'tag without end' => ['a  <b  c="d', 'a <b  c="d'];
+        yield 'inline styles read by scripts' => ['<script>a.getAttribute(b["c"]||"style")</script><p style="top: 0">', '<script>a.getAttribute(b["c"]||"style")</script><p style="top: 0">'];
+        yield 'PHP without end' => ['<?a>  b  <?c>  d', '<?a> b <?c> d'];
+        yield 'other templates' => ['<%  a  %>  <%  b  %>  <%  c', '<%  a  %> <%  b  %> <% c'];
+        yield 'CDATA' => ['<svg><![CDATA[  a  ]]>  <![CDATA[  >  ]]></svg>', '<svg><![CDATA[  a  ]]> <![CDATA[  >  ]]></svg>'];
         yield 'PHP' => ['<p>  <?= $a  -> b ?>  </p>', '<p> <?= $a  -> b ?> </p>'];
     }
 
@@ -60,6 +66,29 @@ final class HtmlTest extends TestCase
     {
         self::assertSame($expected, Minifier::html($html));
         self::assertSame($expected, Minifier::html($expected), 'Minifying twice gives the same result');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function repeatedProvider(): iterable
+    {
+        yield 'instructions' => ['<?a>'];
+        yield 'templates' => ['<%a>'];
+        yield 'calls' => ['Attribute('];
+    }
+
+    /**
+     * With a quadratic search, each one needs several minutes.
+     */
+    #[DataProvider('repeatedProvider')]
+    public function testTimeIsLinear(string $code): void
+    {
+        $html = str_repeat($code, 200_000);
+        $start = hrtime(true);
+
+        self::assertSame($html, Minifier::html($html));
+        self::assertLessThan(20, (hrtime(true) - $start) / 1e9);
     }
 
     public function testKeepComments(): void

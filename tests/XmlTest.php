@@ -28,6 +28,7 @@ final class XmlTest extends TestCase
             '<a><b xml:space="preserve"> <c/> <d xml:space="default"><e/></d></b></a>',
         ];
         yield 'comments' => ['<!-- a --><b><!-- <c> --><!--! d --></b>', '<b><!--! d --></b>', '<b><!--! d --></b>'];
+        yield 'comments that separate "]]>"' => ['<a>]]<!-- b -->> ]<!-- c -->]></a>', '<a>]]<!---->> ]<!---->]></a>', '<a>]]<!---->> ]<!---->]></a>'];
         yield 'empty elements' => ['<a><b></b></a>', '<a><b/></a>', '<a><b/></a>'];
         yield 'XHTML' => [
             '<html xmlns="http://www.w3.org/1999/xhtml"><p></p><br /></html>',

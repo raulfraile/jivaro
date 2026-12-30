@@ -35,6 +35,8 @@ final class StyleAttribute
      */
     public static function isRead(string $document): bool
     {
-        return 1 === preg_match('/\[\s*style\b|Attribute(?:NS|Node)?\([^)]*["\'`]style\b/i', $document);
+        // If a call does not match, the search continues after its arguments, to read them only once
+        return 1 === preg_match('/\[\s*+style\b/i', $document)
+            || 1 === preg_match('/Attribute(?:NS|Node)?\((?:[^)"\'`]++|["\'`](?!style\b))*+(?:["\'`]style\b|(*SKIP)(*FAIL))/i', $document);
     }
 }

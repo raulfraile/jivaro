@@ -64,6 +64,9 @@ final class Minifier
     private ?string $foreign = null;
     private int $foreignDepth = 0;
 
+    /** @var array<string, int|false> Next position of each delimiter, to not search it again from every tag */
+    private array $positions = [];
+
     private readonly bool $keepStyles;
 
     public function __construct(private readonly string $html, private readonly bool $keepComments)
@@ -87,8 +90,8 @@ final class Minifier
                 $this->writeSpace('!doctype');
                 $this->write($match[0], strlen($match[0]));
                 $this->lastTag = '!doctype';
-            } elseif (1 === preg_match('/\G(?:<!\[CDATA\[.*?\]\]>|<\?(?:.*?\?>|[^>]*+>)|<%.*?%>)/s', $this->html, $match, 0, $this->offset)) {
-                $this->verbatim($match[0]);
+            } elseif (null !== $end = $this->findEnd()) {
+                $this->verbatim(substr($this->html, $this->offset, $end - $this->offset));
             } elseif (1 === preg_match('~\G<[a-z/!?]~i', $this->html, $match, 0, $this->offset)) {
                 // Tag without end
                 $this->verbatim(substr($this->html, $this->offset));
@@ -98,6 +101,34 @@ final class Minifier
         }
 
         return $this->output.$this->space;
+    }
+
+    /**
+     * End of the CDATA section, the processing instruction or the code of a template that starts in the current position.
+     */
+    private function findEnd(): ?int
+    {
+        return match (true) {
+            '<![CDATA[' === substr($this->html, $this->offset, 9) => $this->find(']]>', 9),
+            '<?' === substr($this->html, $this->offset, 2) => $this->find('?>', 2) ?? $this->find('>', 2),
+            '<%' === substr($this->html, $this->offset, 2) => $this->find('%>', 2),
+            default => null,
+        };
+    }
+
+    /**
+     * Position after the next delimiter, or null if there is not any.
+     */
+    private function find(string $delimiter, int $skipped): ?int
+    {
+        $start = $this->offset + $skipped;
+        $position = $this->positions[$delimiter] ?? -1;
+
+        if (false !== $position && $position < $start) {
+            $position = $this->positions[$delimiter] = strpos($this->html, $delimiter, $start);
+        }
+
+        return false === $position ? null : $position + strlen($delimiter);
     }
 
     private function text(string $text): void
@@ -144,7 +175,10 @@ final class Minifier
             || 1 === preg_match('/^<!--(?:\[if\b|<!|!|#)|<!\[endif\]-->$/i', $comment);
 
         if (!$isPreserved) {
-            $this->offset += strlen($comment);
+            // Without a comment, "<<!-- -->script>" would be a tag and "&<!-- -->lt;" an entity, instead of text
+            $isSeparator = '' === $this->space && null === $this->lastTag
+                && 1 === preg_match('/(?:<|&#?[a-z0-9]*+)$/iD', substr($this->output, -40));
+            $this->write($isSeparator ? '<!---->' : '', strlen($comment));
 
             return;
         }

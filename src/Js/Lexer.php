@@ -160,7 +160,7 @@ final class Lexer
         $this->addOperand(TokenType::Template, $match[0]);
 
         if (!str_ends_with($match[0], '`')) {
-            $this->scopes[] = new Scope('`');
+            $this->push(new Scope('`'));
             $this->expectsExpression = true;
         }
     }
@@ -214,7 +214,7 @@ final class Lexer
 
                 break;
             case 'yield':
-                $this->expectsExpression = $this->isInGenerator();
+                $this->expectsExpression = $scope->isInGenerator;
 
                 break;
         }
@@ -232,17 +232,17 @@ final class Lexer
 
         switch ($text) {
             case '(':
-                $this->scopes[] = $this->openParenthesis();
+                $this->push($this->openParenthesis());
                 $this->addOperator($text);
 
                 break;
             case '[':
-                $this->scopes[] = new Scope(']');
+                $this->push(new Scope(']'));
                 $this->addOperator($text);
 
                 break;
             case '{':
-                $this->scopes[] = $this->openBrace();
+                $this->push($this->openBrace());
                 $this->addOperator($text);
                 $this->expectsStatement = $this->scope()->isBlock;
 
@@ -358,19 +358,11 @@ final class Lexer
         return new Scope('}', isBlock: $isBlock, endsStatement: $isBlock, endsExpression: !$isBlock);
     }
 
-    private function isInGenerator(): bool
+    private function push(Scope $scope): void
     {
-        foreach (array_reverse($this->scopes) as $scope) {
-            if ($scope->isGenerator) {
-                return true;
-            }
-
-            if ($scope->isBlock && !$scope->endsStatement) {
-                return false;
-            }
-        }
-
-        return false;
+        $isFunction = $scope->isBlock && !$scope->endsStatement;
+        $scope->isInGenerator = $scope->isGenerator || !$isFunction && $this->scope()->isInGenerator;
+        $this->scopes[] = $scope;
     }
 
     private function scope(): Scope

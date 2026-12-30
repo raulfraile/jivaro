@@ -17,6 +17,9 @@ final class Scope
     /** Whether there is a class waiting for its body, and it is an expression. Null if there is not any */
     public ?bool $classIsExpression = null;
 
+    /** Whether "yield" is an operator, because of this scope or the ones that contain it */
+    public bool $isInGenerator = false;
+
     /**
      * @param string $closing         Character that closes it
      * @param bool   $isBlock         Whether it contains statements
