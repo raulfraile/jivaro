@@ -1,4 +1,8 @@
-# Jivaro
+<p align="center">
+  <img src="doc/images/logo.svg" width="128" height="128" alt="">
+</p>
+
+<h1 align="center">Jivaro</h1>
 
 PHP library to reduce the size of CSS, JavaScript, HTML, SVG, XML and JSON.
 
