@@ -1,0 +1,14 @@
+[
+    {"name": "jQuery", "type": "js", "package": "jquery", "file": "dist/jquery.js"},
+    {"name": "Lodash", "type": "js", "package": "lodash", "file": "lodash.js"},
+    {"name": "Vue", "type": "js", "package": "vue", "file": "dist/vue.global.js"},
+    {"name": "D3", "type": "js", "package": "d3", "file": "dist/d3.js"},
+    {"name": "three.js", "type": "js", "package": "three", "file": "build/three.core.js", "isModule": true},
+    {"name": "Bootstrap", "type": "css", "package": "bootstrap", "file": "dist/css/bootstrap.css"},
+    {"name": "Bulma", "type": "css", "package": "bulma", "file": "css/bulma.css"},
+    {"name": "Animate.css", "type": "css", "package": "animate.css", "file": "animate.css"},
+    {"name": "HTML5 Test Page", "type": "html", "version": "48722b5", "url": "https://raw.githubusercontent.com/cbracco/html5-test-page/48722b5939b0bc1f601d449c82fb0b5021838a10/index.html", "sha256": "848b9ab151d02fa8c058fb984aa9d251c740920febe9e3d677c248844707cdfa"},
+    {"name": "flag-icons (Spain)", "type": "svg", "package": "flag-icons", "file": "flags/4x3/es.svg"},
+    {"name": "Symfony Validator (translations)", "type": "xml", "version": "8.2.2", "url": "https://raw.githubusercontent.com/symfony/validator/v8.2.2/Resources/translations/validators.es.xlf", "sha256": "2871a5a3a1da483e6154aabfe07825d7492b2bb380bcb75d5cf30d2ec5fec203"},
+    {"name": "mime-db", "type": "json", "package": "mime-db", "file": "db.json"}
+]
