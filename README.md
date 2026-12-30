@@ -52,6 +52,8 @@ CSS rules or simplify shapes, so tools such as terser, cssnano or SVGO generate 
 | Lodash 4 | 546 KB | 149 KB |
 | Bootstrap 5 (CSS) | 281 KB | 232 KB |
 
+See the [comparison](doc/comparison.md) with more files, and how we check that they still do the same.
+
 TypeScript, JSX, Sass and Less are not supported. Jivaro does not combine files nor generate source maps either: tools such as
 Symfony AssetMapper or Vite already do it.
 

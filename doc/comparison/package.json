@@ -1,0 +1,21 @@
+{
+    "private": true,
+    "type": "module",
+    "description": "Generates the comparison of the documentation",
+    "dependencies": {
+        "@csstools/css-tokenizer": "4.0.3",
+        "acorn": "8.19.2",
+        "cssnano": "10.3.0",
+        "parse5": "8.1.1",
+        "playwright": "1.66.1",
+        "postcss": "8.5.35",
+        "terser": "5.51.4"
+    },
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "start": "node compare.mjs",
+        "test": "node --test checks.test.mjs"
+    }
+}
