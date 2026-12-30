@@ -23,6 +23,14 @@ final class Minifier
     /** Elements whose contents are text, not other elements. In the case of <noscript>, only if scripts are enabled */
     private const array RAW = ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
 
+    /** Elements that end <svg> and <math>, or that can have HTML inside them */
+    private const array NOT_FOREIGN = [
+        'annotation-xml', 'desc', 'foreignobject', 'mi', 'mn', 'mo', 'ms', 'mtext',
+        'b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'font', 'h1', 'h2',
+        'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby',
+        's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var',
+    ];
+
     /** Elements of the head, where spaces are never shown */
     private const array HEAD = ['!doctype', 'html', 'head', 'meta', 'link', 'title', 'style', 'script', 'base', 'noscript'];
 
@@ -64,6 +72,12 @@ final class Minifier
     private ?string $foreign = null;
     private int $foreignDepth = 0;
 
+    /** Whether there has been HTML in <svg> or <math>, so it is not sure if they are still open */
+    private bool $isMixed = false;
+
+    /** Whether there is an open element where <style> and others could be ignored */
+    private bool $isInSelect = false;
+
     /** @var array<string, int|false> Next position of each delimiter, to not search it again from every tag */
     private array $positions = [];
 
@@ -91,7 +105,9 @@ final class Minifier
                 $this->write($match[0], strlen($match[0]));
                 $this->lastTag = '!doctype';
             } elseif (null !== $end = $this->findEnd()) {
-                $this->verbatim(substr($this->html, $this->offset, $end - $this->offset));
+                $code = substr($this->html, $this->offset, $end - $this->offset);
+                // Browsers end it in the first ">", so they would read the tags that it has
+                $this->verbatim(1 === preg_match('~.<[a-z/!?]~is', $code) ? substr($this->html, $this->offset) : $code);
             } elseif (1 === preg_match('~\G<[a-z/!?]~i', $this->html, $match, 0, $this->offset)) {
                 // Tag without end
                 $this->verbatim(substr($this->html, $this->offset));
@@ -110,6 +126,8 @@ final class Minifier
     {
         return match (true) {
             '<![CDATA[' === substr($this->html, $this->offset, 9) => $this->find(']]>', 9),
+            // Some libraries use it as a mark, and it is not PHP
+            '<?>' === substr($this->html, $this->offset, 3) => $this->offset + 3,
             '<?' === substr($this->html, $this->offset, 2) => $this->find('?>', 2) ?? $this->find('>', 2),
             '<%' === substr($this->html, $this->offset, 2) => $this->find('%>', 2),
             default => null,
@@ -209,17 +227,48 @@ final class Minifier
         }
 
         $this->updatePreserved($name, $isClosing, $values ?? []);
+        $this->isMixed = $this->isMixed || null !== $this->foreign && in_array($name, self::NOT_FOREIGN, true);
+
+        if (in_array($name, ['select', 'frameset'], true)) {
+            $this->isInSelect = !$isClosing;
+        }
 
         if (in_array($name, ['svg', 'math'], true) && ($isClosing || !$isSelfClosing) && in_array($this->foreign, [null, $name], true)) {
             $this->foreignDepth = max(0, $this->foreignDepth + ($isClosing ? -1 : 1));
             $this->foreign = $this->foreignDepth > 0 ? $name : null;
         }
 
-        if (!$isClosing && in_array($name, self::RAW, true) && !(null !== $this->foreign && $isSelfClosing)) {
+        if (!$isClosing && in_array($name, self::RAW, true) && $this->isAmbiguous($name, $isSelfClosing)) {
+            $this->verbatim(substr($this->html, $this->offset));
+        } elseif (!$isClosing && in_array($name, self::RAW, true) && !(null !== $this->foreign && $isSelfClosing)) {
             $this->rawText($name, $values ?? []);
         } elseif (!$isClosing && 'plaintext' === $name) {
             $this->verbatim(substr($this->html, $this->offset));
         }
+    }
+
+    /**
+     * Whether it is not sure where the contents of an element of RAW end. A comment could have the end of the element, so
+     * removing it would turn the text that follows it into tags.
+     */
+    private function isAmbiguous(string $name, bool $isSelfClosing): bool
+    {
+        if ($this->isInSelect && 'script' !== $name) {
+            return true;
+        }
+
+        if (!$this->isMixed && (null === $this->foreign || $isSelfClosing)) {
+            return false;
+        }
+
+        if ($isSelfClosing) {
+            return true;
+        }
+
+        $contents = $this->readRawText($name);
+
+        return str_contains($contents, '<')
+            && ($this->isMixed || 1 !== preg_match('/^\s*+<!\[CDATA\[(?:[^\]]++|\](?!\]>))*+\]\]>\s*+$/D', $contents));
     }
 
     /**
@@ -276,23 +325,27 @@ final class Minifier
     private function readRawText(string $name): string
     {
         $end = $this->offset;
+        $isInComment = $isNested = false;
+        // The end of a script does not count if it is in a comment with another "<script>"
+        $pattern = '~</'.$name.'(?=[\s/>])'.('script' === $name ? '|<!--|-->|<script(?=[\s/>])' : '').'~i';
 
-        while (1 === preg_match('~</'.$name.'(?=[\s/>])~i', $this->html, $match, PREG_OFFSET_CAPTURE, $end)) {
-            $end = $match[0][1];
-            $contents = substr($this->html, $this->offset, $end - $this->offset);
-            $start = strrpos($contents, '<!--');
+        while (1 === preg_match($pattern, $this->html, $match, PREG_OFFSET_CAPTURE, $end)) {
+            [$text, $position] = $match[0];
+            $end = $position + strlen($text);
 
-            // The tag does not close the script if it is in a comment with another "<script>"
-            if (
-                'script' !== $name
-                || false === $start
-                || str_contains(substr($contents, $start), '-->')
-                || 1 !== preg_match('~<script[\s/>](?!.*</script[\s/>])~is', substr($contents, $start))
-            ) {
-                return $contents;
+            if ('<!--' === $text) {
+                $isInComment = true;
+                // "<!-->" is a complete comment
+                $end -= 2;
+            } elseif ('-->' === $text) {
+                $isInComment = $isNested = false;
+            } elseif ('/' !== $text[1]) {
+                $isNested = $isInComment;
+            } elseif ($isNested) {
+                $isNested = false;
+            } else {
+                return substr($this->html, $this->offset, $position - $this->offset);
             }
-
-            $end += strlen($match[0][0]);
         }
 
         return substr($this->html, $this->offset);
