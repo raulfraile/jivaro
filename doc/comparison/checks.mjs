@@ -32,7 +32,7 @@ function js(code, { isModule = false } = {}) {
 }
 
 /**
- * Chromium keeps the text of the values with "var()", so their numbers and optional spaces are compared here. Spaces
+ * Chromium keeps the text of the values with "var()" and similar functions, so their numbers and optional spaces are compared here. Spaces
  * around "+" and "-" are important.
  */
 function normalizeVariables(declarations) {
@@ -53,7 +53,7 @@ function normalizeVariables(declarations) {
     return parts.map((tokens) => {
         const code = tokens.map(([, text]) => text).join('').trim();
 
-        if (code.startsWith('--') || !tokens.some(([type, text]) => type === 'function-token' && text.toLowerCase() === 'var(')) {
+        if (code.startsWith('--') || !tokens.some(([type, text]) => type === 'function-token' && ['attr(', 'env(', 'var('].includes(text.toLowerCase()))) {
             return code;
         }
 
@@ -73,6 +73,17 @@ function normalizeVariables(declarations) {
             })
             .join('');
     });
+}
+
+/** Chromium also keeps the text of the conditions that it does not know, where the space after ":" is optional. */
+function normalizeCondition(header) {
+    if (!/^@(media|supports)\b/.test(header)) {
+        return header;
+    }
+
+    const tokens = tokenize({ css: header });
+
+    return tokens.filter(([type], i) => type !== 'whitespace-token' || tokens[i - 1]?.[0] !== 'colon-token').map(([, text]) => text).join('');
 }
 
 /** Rules as Chromium understands them. */
@@ -103,7 +114,7 @@ async function css(code) {
         throw new Error('Chromium did not find any rule');
     }
 
-    const normalize = ([header, declarations, children]) => [header, normalizeVariables(declarations), children.map(normalize)];
+    const normalize = ([header, declarations, children]) => [normalizeCondition(header), normalizeVariables(declarations), children.map(normalize)];
 
     return JSON.stringify(rules.map(normalize));
 }
@@ -127,7 +138,13 @@ async function htmlTree(node, isPreserved = false) {
         if (child.nodeName !== '#text') {
             children.push(await htmlTree(child, isPreserved || ['pre', 'textarea'].includes(child.nodeName)));
         } else if (node.nodeName === 'script') {
-            children.push(js(child.value));
+            const type = node.attrs.find(({ name }) => name === 'type')?.value ?? '';
+
+            if (['', 'module', 'text/javascript'].includes(type)) {
+                children.push(js(child.value, { isModule: type === 'module' }));
+            } else {
+                children.push(type.includes('json') ? json(child.value) : child.value);
+            }
         } else if (node.nodeName === 'style') {
             children.push(await css(child.value));
         } else if (isPreserved) {

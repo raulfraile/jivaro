@@ -3,8 +3,8 @@
 Size of well-known files before and after Jivaro, and how we check that they still do the same.
 
 - **gzip** is the size that browsers usually download, because servers compress these files
-- The last column is a popular tool of Node.js with its default options, except in HTML. They usually generate smaller
-  files, because they also rename variables, merge rules or simplify shapes. Jivaro does not, and it does not need Node.js
+- The last column of JavaScript and CSS is a popular tool of Node.js with its default options. They usually generate smaller
+  files, because they also rename variables or merge rules. Jivaro does not, and it does not need Node.js
 - 1 KB is 1,000 bytes
 
 ## Results
@@ -38,8 +38,9 @@ These checks are strong evidence, but not a proof for any possible code. For exa
 
 ## How to repeat it
 
-The versions of the files are fixed in [`comparison/files.json`](comparison/files.json) and
-[`comparison/package-lock.json`](comparison/package-lock.json). With PHP 8.4 and Node.js 22 or later:
+The files are not in this repository. The script downloads them from the addresses of
+[`comparison/files.json`](comparison/files.json), which have a fixed version and a hash to be sure that they are always the
+same. With PHP 8.4 and Node.js 22 or later:
 
 ```bash
 composer install
