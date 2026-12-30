@@ -1,0 +1,22 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Jivaro\Cli\Application;
+
+(static function (): void {
+    foreach ([$GLOBALS['_composer_autoload_path'] ?? null, __DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $file) {
+        if (is_string($file) && is_file($file)) {
+            require $file;
+
+            return;
+        }
+    }
+
+    fwrite(STDERR, "Run \"composer install\" first.\n");
+    exit(1);
+})();
+
+/** @var list<string> $argv */
+exit(new Application(STDIN, STDOUT, STDERR)->run(array_slice($argv, 1)));

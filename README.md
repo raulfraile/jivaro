@@ -1,23 +1,55 @@
-Jivaro
-======
+# Jivaro
 
-[![Build Status](https://secure.travis-ci.org/raulfraile/jivaro.png)](http://travis-ci.org/raulfraile/jivaro)
-[![Latest Stable Version](https://poser.pugx.org/raulfraile/jivaro/v/stable.png)](https://packagist.org/packages/raulfraile/jivaro)
-[![Total Downloads](https://poser.pugx.org/raulfraile/jivaro/downloads.png)](https://packagist.org/packages/raulfraile/jivaro)
-[![Latest Unstable Version](https://poser.pugx.org/raulfraile/jivaro/v/unstable.png)](https://packagist.org/packages/raulfraile/jivaro)
+PHP library to reduce the size of CSS, JavaScript, HTML, SVG, XML and JSON.
 
-Jivaro is a simple library to minify, combine and embed CSS and JavaScript files. It is written in PHP and
-does not have external dependencies.
+- Reads the code as browsers do, instead of using search and replace
+- Never changes the behaviour of the code
+- Command line tool
+- No dependencies: Node.js is not needed
 
-``` php
-<?php
-$jivaro = new Jivaro\Compressor\Css();
+Requires PHP 8.4 or later.
 
-echo $jivaro
-    ->addFile(__DIR__ . '/files/test1.css')
-    ->minify()
-    ->getContents();
+## Installation
+
+```bash
+composer require raulfraile/jivaro
 ```
+
+## Usage
+
+```php
+use Jivaro\Minifier;
+
+echo Minifier::css('a { color: #ffffff; }');  // a{color:#fff}
+echo Minifier::js($js);
+echo Minifier::html($html);
+echo Minifier::svg($svg);
+echo Minifier::xml($xml);
+echo Minifier::json($json);
+```
+
+Or from the command line:
+
+```bash
+vendor/bin/jivaro assets/app.js -o public/app.min.js
+```
+
+See the [documentation](doc/usage.md) and the [examples](examples). If you used the version of 2013, read the
+[upgrade guide](UPGRADE-1.0.md).
+
+## What it does not do
+
+Jivaro only makes changes that keep the behaviour of the code. It does not rename variables, remove unused code, merge
+CSS rules or simplify shapes, so tools such as terser, cssnano or SVGO generate smaller files. These are some results:
+
+| File | Original | Minified |
+|---|---|---|
+| jQuery 4 | 259 KB | 128 KB |
+| Lodash 4 | 546 KB | 149 KB |
+| Bootstrap 5 (CSS) | 281 KB | 232 KB |
+
+TypeScript, JSX, Sass and Less are not supported. Jivaro does not combine files nor generate source maps either: tools such as
+Symfony AssetMapper or Vite already do it.
 
 ## Credits
 
