@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.2 (unreleased)
+## 1.0.2 (2026-12-30)
 
 - Security: in some documents, text or a value of an attribute could turn into tags or attributes, also scripts:
   - HTML and SVG with vertical tabs, which are not spaces for browsers
