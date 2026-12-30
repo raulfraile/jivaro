@@ -51,7 +51,15 @@ final class HtmlTest extends TestCase
         yield 'wrong scripts' => ['<script> a ( </script> b', '<script> a ( </script> b'];
         yield 'scripts in comments' => ['<script><!-- a ( ) //--></script>  b', '<script><!-- a ( ) //--></script> b'];
         yield 'nested scripts' => ['<script><!-- <script> </script>  a --></script>  b', '<script><!-- <script> </script>  a --></script> b'];
+        yield 'scripts with empty comments' => ['<script><!--><script></script>  a', '<script><!--><script></script> a'];
         yield 'SVG' => ['<svg><style> a &gt; b { top: 0 } </style><style/>  a</svg>', '<svg><style> a &gt; b { top: 0 } </style><style/> a</svg>'];
+        yield 'ambiguous self-closing elements' => ['<svg>  <p><style/>  <!-- </style> -->', '<svg> <p><style/>  <!-- </style> -->'];
+        yield 'ambiguous elements in SVG' => ['<svg>  <style><!--</style>  <!-- a -->', '<svg> <style><!--</style>  <!-- a -->'];
+        yield 'CDATA in styles of SVG' => ['<svg>  <style><![CDATA[a<b]]></style>  <!-- a --></svg>', '<svg> <style><![CDATA[a<b]]></style> </svg>'];
+        yield 'ambiguous elements in <select>' => ['<select>  <style/>  <!-- a -->', '<select> <style/>  <!-- a -->'];
+        yield 'after <select>' => ['<select>  <!-- a --></select><style> a { } </style>', '<select> </select><style>a{}</style>'];
+        yield 'marks' => ['<?>  <p>  a <?>  <!-- b --></p>', '<?> <p> a <?> </p>'];
+        yield 'tags in templates' => ['a  <% <textarea> %>  <!-- </textarea> -->', 'a <% <textarea> %>  <!-- </textarea> -->'];
         yield 'text with "<"' => ['1 <  2 <3', '1 < 2 <3'];
         yield 'tag without end' => ['a  <b  c="d', 'a <b  c="d'];
         yield 'inline styles read by scripts' => ['<script>a.getAttribute(b["c"]||"style")</script><p style="top: 0">', '<script>a.getAttribute(b["c"]||"style")</script><p style="top: 0">'];
@@ -76,6 +84,7 @@ final class HtmlTest extends TestCase
         yield 'instructions' => ['<?a>'];
         yield 'templates' => ['<%a>'];
         yield 'calls' => ['Attribute('];
+        yield 'nested scripts' => ['<script><!--<script></script >--></script>'];
     }
 
     /**

@@ -26,6 +26,8 @@ Comments are removed, and consecutive spaces are replaced with one. The CSS, Jav
 
 - Spaces are not changed in `<pre>`, `<textarea>` and elements with `white-space` in their attribute `style`. Jivaro does
   not know if your stylesheets use `white-space` in other elements.
+- If browsers can read a part in several ways, such as `<svg><p><style/>` or a PHP block with tags, the rest of the document is
+  not changed.
 - Conditional comments are kept. If you use a framework that needs the other ones, such as Vue, React or Livewire, use
   `Minifier::html($html, keepComments: true)`.
 
