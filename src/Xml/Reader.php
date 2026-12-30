@@ -14,10 +14,12 @@ use Jivaro\Exception\UnsupportedException;
  */
 abstract class Reader
 {
-    private const string NAME = '[^\s/>=<"\'&!?]++';
-    private const string ATTRIBUTE = '\s++('.self::NAME.')\s*+=\s*+("[^"<]*+"|\'[^\'<]*+\')';
-    private const string TAG = '~\G<('.self::NAME.')((?:'.self::ATTRIBUTE.')*+)\s*+(/?)>~';
-    private const string DOCTYPE = '~\G<!DOCTYPE\s(?:[^\[>"\']++|"[^"]*+"|\'[^\']*+\')*+(\[(?:[^\]"\'<]++|"[^"]*+"|\'[^\']*+\'|<!--.*?-->|<\?.*?\?>|<)*+\]\s*+)?>~s';
+    /** "\s" would also find other characters, which are not spaces in XML */
+    private const string SPACE = '[ \t\r\n]';
+    private const string NAME = '[^ \t\r\n/>=<"\'&!?]++';
+    private const string ATTRIBUTE = self::SPACE.'++('.self::NAME.')'.self::SPACE.'*+='.self::SPACE.'*+("[^"<]*+"|\'[^\'<]*+\')';
+    private const string TAG = '~\G<('.self::NAME.')((?:'.self::ATTRIBUTE.')*+)'.self::SPACE.'*+(/?)>~';
+    private const string DOCTYPE = '~\G<!DOCTYPE'.self::SPACE.'(?:[^\[>"\']++|"[^"]*+"|\'[^\']*+\')*+(\[(?:[^\]"\'<]++|"[^"]*+"|\'[^\']*+\'|<!--.*?-->|<\?.*?\?>|<)*+\]'.self::SPACE.'*+)?>~s';
 
     protected int $offset = 0;
 
@@ -53,6 +55,11 @@ abstract class Reader
 
     abstract protected function close(string $name, int $length): void;
 
+    protected function keepsComment(string $comment): bool
+    {
+        return str_starts_with($comment, '<!--!');
+    }
+
     final protected function read(): void
     {
         $code = $this->code;
@@ -74,7 +81,7 @@ abstract class Reader
             } elseif (1 === preg_match('~\G<!--.*?-->~s', $code, $match, 0, $this->offset)) {
                 // "]]>" is not allowed in the text, so "]]<!-- -->>" needs the comment
                 $comment = $this->offset > 0 && ']' === $code[$this->offset - 1] ? '<!---->' : '';
-                $this->add(str_starts_with($match[0], '<!--!') ? $match[0] : $comment, strlen($match[0]));
+                $this->add($this->keepsComment($match[0]) ? $match[0] : $comment, strlen($match[0]));
             } elseif (1 === preg_match('~\G<!\[CDATA\[.*?\]\]>~s', $code, $match, 0, $this->offset) && [] !== $this->names) {
                 $this->cdata($match[0]);
             } elseif (1 === preg_match('~\G<\?.*?\?>~s', $code, $match, 0, $this->offset)) {
@@ -83,7 +90,7 @@ abstract class Reader
                 $this->instruction($match[0], $isDeclaration);
             } elseif (1 === preg_match(self::DOCTYPE, $code, $match, 0, $this->offset) && !$this->hasRoot) {
                 $this->doctype($match[0], $match[1] ?? '');
-            } elseif (1 === preg_match('~\G</('.self::NAME.')\s*+>~', $code, $match, 0, $this->offset)) {
+            } elseif (1 === preg_match('~\G</('.self::NAME.')'.self::SPACE.'*+>~', $code, $match, 0, $this->offset)) {
                 if (array_pop($this->names) !== $match[1]) {
                     throw $this->error(sprintf('Unexpected "</%s>"', $match[1]));
                 }

@@ -58,6 +58,15 @@ final class HtmlTest extends TestCase
         yield 'CDATA in styles of SVG' => ['<svg>  <style><![CDATA[a<b]]></style>  <!-- a --></svg>', '<svg> <style><![CDATA[a<b]]></style> </svg>'];
         yield 'ambiguous elements in <select>' => ['<select>  <style/>  <!-- a -->', '<select> <style/>  <!-- a -->'];
         yield 'after <select>' => ['<select>  <!-- a --></select><style> a { } </style>', '<select> </select><style>a{}</style>'];
+        yield 'vertical tab in the name of a tag' => ["<a\x0Bonclick=b  c>", "<a\x0Bonclick=b c>"];
+        yield 'vertical tab in the name of an attribute' => ["<a b\x0Bonclick=c>", "<a b\x0Bonclick=c>"];
+        yield 'vertical tab in a value' => ["<a  title=b\x0Bonclick=c>", "<a title=b\x0Bonclick=c>"];
+        yield 'vertical tab after the name of the end' => ["<style>a { }</style\x0B></style>", "<style>a { }</style\x0B></style>"];
+        yield 'attribute that starts with "="' => ['<a  ="><style>" ><!--</style>--><img title="</style><b>">', '<a ="><style>" ><!--</style>--><img title="</style><b>">'];
+        yield 'attribute that starts with "=" after a value' => ['<a b="c"="><!-- " -->  <b>', '<a b="c" ="> <b>'];
+        yield 'quote without end in the end of an element' => ["<a>  </a b='  <img>", "<a> </a b='  <img>"];
+        yield 'value without quotes that ends in "/"' => ['<svg a=b/><style>/*<a title="*/ a { } </style><b>', '<svg a=b/><style>/*<a title="*/ a { } </style><b>'];
+        yield '"/" before a space' => ['<svg / ><g / a/></svg>', '<svg><g a/></svg>'];
         yield 'marks' => ['<?>  <p>  a <?>  <!-- b --></p>', '<?> <p> a <?> </p>'];
         yield 'tags in templates' => ['a  <% <textarea> %>  <!-- </textarea> -->', 'a <% <textarea> %>  <!-- </textarea> -->'];
         yield 'text with "<"' => ['1 <  2 <3', '1 < 2 <3'];

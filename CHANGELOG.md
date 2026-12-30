@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2 (unreleased)
+
+- Security: in some documents, text or a value of an attribute could turn into tags or attributes, also scripts:
+  - HTML and SVG with vertical tabs, which are not spaces for browsers
+  - HTML with attributes that start with `=`, such as `<a ="b">`, or closing tags with unclosed quotes
+  - HTML with `/` at the end of a value without quotes, such as `<svg a=b/>`
+  - SVG images inside a page: `<style></style>` was written as `<style/>`, which HTML does not close
+- Security: small SVG files with entities or nested namespaces could use all the memory
+- Fixed: the time to minify some SVG files grew with the square of their size
+
 ## 1.0.1 (2026-12-30)
 
 - Fixed: in HTML that browsers can read in several ways, such as `<svg><p><style/>`, removing a comment could turn text into

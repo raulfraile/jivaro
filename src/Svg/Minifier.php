@@ -6,6 +6,7 @@ namespace Jivaro\Svg;
 
 use Jivaro\Css\StyleAttribute;
 use Jivaro\Exception\JivaroException;
+use Jivaro\Html\Minifier as HtmlMinifier;
 use Jivaro\Minifier as CodeMinifier;
 use Jivaro\Xml\Reader;
 
@@ -53,8 +54,23 @@ final class Minifier extends Reader
     /** Elements whose text can be shown, or read by assistive technologies */
     private const array WITH_TEXT = ['text', 'title', 'desc', 'style', 'script', 'foreignObject', 'metadata', 'flowRoot'];
 
+    /** Elements whose contents are HTML, if the image is inside a page */
+    private const array WITH_HTML = ['foreignobject', 'desc', 'title'];
+
+    /** Longest address of a namespace that is resolved: the known ones are shorter */
+    private const int MAX_NAMESPACE = 100;
+
     /** @var list<Element> */
     private array $open = [];
+
+    /** @var array<string, string> Address of each prefix in the current element. The default one is "" */
+    private array $namespaces = [];
+
+    /** Whether there has been an element that ends <svg> when a browser reads it as HTML */
+    private bool $hasHtml = false;
+
+    /** Whether browsers could read the rest as the text of an element such as "<style/>" */
+    private bool $isAmbiguous = false;
 
     /** Number of open elements when the one being removed was found */
     private ?int $removed = null;
@@ -91,7 +107,10 @@ final class Minifier extends Reader
             return true;
         }
 
-        preg_match_all('~<(?:[\w\-]+:)?style\b[^>]*+>(.*?)</~s', $code, $match);
+        // It also accepts a style without end, to not read the rest again from each one
+        if (false === preg_match_all('~<(?:[\w\-]+:)?style\b[^>]*+>((?:[^<]++|<(?!/))*+)~', $code, $match)) {
+            return true;
+        }
 
         return array_any($match[1], static fn(string $css): bool => 1 === preg_match(
             '~[+\~]|:(?:nth|first|last|only|empty|has|not)|\[|\\\\:|\|~',
@@ -101,11 +120,14 @@ final class Minifier extends Reader
 
     private function join(): string
     {
-        $code = implode('', $this->output);
+        if ([] !== $this->declarations) {
+            preg_match_all('/[\w.\-\x80-\xFF]++(?=:)/', implode('', $this->output), $matches);
+            $used = array_flip($matches[0]);
 
-        foreach ($this->declarations as $index => $prefix) {
-            if (!str_contains($code, $prefix.':')) {
-                $this->output[$index] = '';
+            foreach ($this->declarations as $index => $prefix) {
+                if (!isset($used[$prefix]) && 1 === preg_match('/^[\w.\-\x80-\xFF]++$/D', $prefix)) {
+                    $this->output[$index] = '';
+                }
             }
         }
 
@@ -157,7 +179,10 @@ final class Minifier extends Reader
         preg_match_all('/<!ENTITY\s+([^\s%]+)\s+(?:"([^"]*)"|\'([^\']*)\')\s*>/', $subset, $matches, PREG_SET_ORDER);
 
         foreach ($matches as $match) {
-            $this->entities += ['&'.$match[1].';' => $match[3] ?? $match[2] ?? ''];
+            $value = $match[3] ?? $match[2] ?? '';
+            if (strlen($value) <= self::MAX_NAMESPACE) {
+                $this->entities += ['&'.$match[1].';' => $value];
+            }
         }
 
         if (0 === preg_match('/<!(?!ENTITY\s|--)|%/', $subset)) {
@@ -171,21 +196,23 @@ final class Minifier extends Reader
     protected function open(string $name, array $attributes, bool $isEmpty, int $length): void
     {
         $parent = $this->current();
-        $namespaces = $parent->namespaces ?? [];
-
-        foreach ($attributes as [$attribute, $value]) {
-            if ('xmlns' === $attribute || str_starts_with($attribute, 'xmlns:')) {
-                $namespaces[substr($attribute, 6)] = strtr(substr($value, 1, -1), $this->entities);
-            }
-        }
+        $replaced = $this->declareNamespaces($attributes);
 
         [$prefix, $localName] = self::splitName($name);
-        $namespace = $namespaces[$prefix] ?? '';
+        $namespace = $this->namespaces[$prefix] ?? '';
         $isSvg = self::SVG === $namespace || '' === $namespace && '' === $prefix;
+        $isMetadata = $isSvg && 'metadata' === $localName;
 
-        if (null === $this->removed && !$this->keepMetadata && null !== $parent && (
+        // HTML does not distinguish upper and lower case, and it ignores namespaces
+        $htmlName = strtolower($name);
+        $isRaw = in_array($htmlName, HtmlMinifier::RAW, true);
+        $hasHtml = in_array($htmlName, self::WITH_HTML, true);
+        $this->hasHtml = $this->hasHtml || !$hasHtml && in_array($htmlName, HtmlMinifier::NOT_FOREIGN, true);
+        $this->isAmbiguous = $this->isAmbiguous || $isEmpty && $isRaw && ($this->hasHtml || true === $parent?->hasHtml);
+
+        if (null === $this->removed && !$this->keepMetadata && !$this->isAmbiguous && null !== $parent && !$parent->isRaw && (
             in_array($namespace, self::EDITORS, true)
-            || $isSvg && 'metadata' === $localName && !$this->hasLicense($name, $isEmpty)
+            || $isMetadata && !$parent->isInMetadata && !$this->hasLicense($name, $isEmpty)
         )) {
             $this->removed = count($this->open);
         }
@@ -193,14 +220,25 @@ final class Minifier extends Reader
         $this->add('<'.$name);
 
         foreach ($attributes as [$attribute, $value]) {
-            $this->attribute($attribute, $value, $namespaces, $isSvg ? $localName : null);
+            $this->attribute($attribute, $value, $isSvg ? $localName : null);
         }
 
         $keepsText = true === $parent?->keepsText || !$isSvg || in_array($localName, self::WITH_TEXT, true);
-        $element = new Element($namespaces, $isSvg, $keepsText, count($this->output));
+        $element = new Element(
+            isSvg: $isSvg,
+            keepsText: $keepsText,
+            hasHtml: $hasHtml || true === $parent?->hasHtml,
+            isRaw: $isRaw,
+            // Browsers ignore "/" in the elements of HTML
+            canBeEmpty: $isSvg && !$isRaw && !$this->hasHtml && true !== $parent?->hasHtml,
+            isInMetadata: $isMetadata || true === $parent?->isInMetadata,
+            replacedNamespaces: $replaced,
+            end: count($this->output),
+        );
         $this->add($isEmpty ? '/>' : '>', $length);
 
         if ($isEmpty) {
+            $this->restoreNamespaces($replaced);
             $this->endRemoval();
 
             return;
@@ -212,7 +250,7 @@ final class Minifier extends Reader
             $type = array_find($attributes, static fn(array $attribute): bool => 'type' === $attribute[0]);
 
             if (null === $type || 1 === preg_match('~^.(?:text/css|(?:text|application)/(?:java|ecma)script).$~D', $type[1])) {
-                $this->minifyCode($name, $localName);
+                $this->minifyCode($localName);
             }
         }
     }
@@ -222,29 +260,83 @@ final class Minifier extends Reader
     {
         $element = array_pop($this->open);
 
-        if (true === $element?->isSvg && null === $this->removed && $element->end === count($this->output) - 1) {
+        if (true === $element?->canBeEmpty && null === $this->removed && $element->end === count($this->output) - 1) {
             $this->output[$element->end] = '/>';
             $this->offset += $length;
         } else {
             $this->add('</'.$name.'>', $length);
         }
 
+        $this->restoreNamespaces($element->replacedNamespaces ?? []);
         $this->endRemoval();
     }
 
     /**
-     * @param array<string, string> $namespaces
-     * @param string|null           $element    Name of the element, if it is of SVG
+     * A comment with the end of <style> would also end it when a browser reads the image as HTML, so removing it would
+     * change where it ends.
      */
-    private function attribute(string $name, string $value, array $namespaces, ?string $element): void
+    #[\Override]
+    protected function keepsComment(string $comment): bool
+    {
+        return parent::keepsComment($comment)
+            || ($this->isAmbiguous || true === $this->current()?->isRaw) && str_contains($comment, '</');
+    }
+
+    /**
+     * @param list<array{string, string}> $attributes
+     *
+     * @return array<string, string|null> Previous addresses of the declared prefixes
+     */
+    private function declareNamespaces(array $attributes): array
+    {
+        $replaced = [];
+        foreach ($attributes as [$attribute, $value]) {
+            if ('xmlns' !== $attribute && !str_starts_with($attribute, 'xmlns:')) {
+                continue;
+            }
+
+            $prefix = substr($attribute, 6);
+            if (!array_key_exists($prefix, $replaced)) {
+                $replaced[$prefix] = $this->namespaces[$prefix] ?? null;
+            }
+
+            $address = substr($value, 1, -1);
+            if (str_contains($address, '&') && strlen($address) <= self::MAX_NAMESPACE) {
+                $address = strtr($address, $this->entities);
+            }
+            // A long one is not known, so it does not matter which one it is
+            $this->namespaces[$prefix] = substr($address, 0, self::MAX_NAMESPACE + 1);
+        }
+
+        return $replaced;
+    }
+
+    /**
+     * @param array<string, string|null> $replaced
+     */
+    private function restoreNamespaces(array $replaced): void
+    {
+        foreach ($replaced as $prefix => $address) {
+            if (null === $address) {
+                unset($this->namespaces[$prefix]);
+            } else {
+                $this->namespaces[$prefix] = $address;
+            }
+        }
+    }
+
+    /**
+     * @param string|null $element Name of the element, if it is of SVG
+     */
+    private function attribute(string $name, string $value, ?string $element): void
     {
         [$prefix, $localName] = self::splitName($name);
 
         if ('xmlns' === $prefix) {
-            if (!$this->keepMetadata && null === $this->removed && in_array($namespaces[$localName] ?? '', [...self::EDITORS, ...self::METADATA], true)) {
+            if (!$this->keepMetadata && null === $this->removed && in_array($this->namespaces[$localName] ?? '', [...self::EDITORS, ...self::METADATA], true)) {
                 $this->declarations[count($this->output)] = $localName;
             }
-        } elseif (!$this->keepMetadata && '' !== $prefix && in_array($namespaces[$prefix] ?? '', self::EDITORS, true)) {
+        } elseif (!$this->keepMetadata && '' !== $prefix && in_array($this->namespaces[$prefix] ?? '', self::EDITORS, true)) {
             return;
         }
 
@@ -282,16 +374,25 @@ final class Minifier extends Reader
     }
 
     /**
-     * Contents of <style> or <script>.
+     * Contents of <style> or <script>, if they are only text or a CDATA section.
      */
-    private function minifyCode(string $element, string $type): void
+    private function minifyCode(string $type): void
     {
-        $end = strpos($this->code, '</'.$element, $this->offset);
-        $contents = substr($this->code, $this->offset, (false === $end ? strlen($this->code) : $end) - $this->offset);
-        $isCdata = 1 === preg_match('~^\s*<!\[CDATA\[((?:(?!\]\]>).)*+)\]\]>\s*$~sD', $contents, $match);
-        $code = $isCdata ? $match[1] : $contents;
+        $contents = substr($this->code, $this->offset, strcspn($this->code, '<', $this->offset));
+        $code = $contents;
 
-        if (!$isCdata && false !== strpbrk($contents, '<&')) {
+        if ('</' !== substr($this->code, $this->offset + strlen($contents), 2)) {
+            $pattern = '~\G[ \t\r\n]*+<!\[CDATA\[((?:[^\]]++|\](?!\]>))*+)\]\]>[ \t\r\n]*+(?=</)~';
+            if (1 !== preg_match($pattern, $this->code, $match, 0, $this->offset)) {
+                return;
+            }
+            [$contents, $code] = $match;
+
+            if (($this->hasHtml || true === $this->current()?->hasHtml) && str_contains($code, '</')) {
+                // In HTML it is not a CDATA section, so this could be the end of the element
+                return;
+            }
+        } elseif (str_contains($contents, '&')) {
             return;
         }
 
