@@ -17,14 +17,19 @@ final class Minifier
 {
     private const string SPACES = " \t\r\n\f";
 
-    private const string TAG = '~\G<(/?)([a-z][^\s/>]*+)((?:[^>"\'=]++|=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s>"\'][^\s>]*+)?|["\'])*+)>~i';
-    private const string ATTRIBUTE = '~\G([\s/]*+)([^\s/>=][^\s/>=]*+|=[^\s/>=]*+)(?:\s*+=\s*+("[^"]*+"|\'[^\']*+\'|[^\s>]++))?~';
+    /** "\s" would also find the vertical tab, which is not a space in HTML */
+    private const string SPACE = '[ \t\r\n\f]';
+    private const string ATTRIBUTE_NAME = '[^ \t\r\n\f/>][^ \t\r\n\f/>=]*+';
+    private const string ATTRIBUTE_VALUE = '"[^"]*+"|\'[^\']*+\'|[^ \t\r\n\f>"\'][^ \t\r\n\f>]*+';
+    private const string TAG = '~\G<(/?)([a-z][^ \t\r\n\f/>]*+)((?:[ \t\r\n\f/]++|'.self::ATTRIBUTE_NAME
+        .'(?:'.self::SPACE.'*+='.self::SPACE.'*+(?:'.self::ATTRIBUTE_VALUE.'|(?=>))|(?!'.self::SPACE.'*+=)))*+)>~i';
+    private const string ATTRIBUTE = '~\G[ \t\r\n\f/]*+('.self::ATTRIBUTE_NAME.')(?:'.self::SPACE.'*+='.self::SPACE.'*+('.self::ATTRIBUTE_VALUE.'))?~';
 
     /** Elements whose contents are text, not other elements. In the case of <noscript>, only if scripts are enabled */
-    private const array RAW = ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
+    public const array RAW = ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
 
     /** Elements that end <svg> and <math>, or that can have HTML inside them */
-    private const array NOT_FOREIGN = [
+    public const array NOT_FOREIGN = [
         'annotation-xml', 'desc', 'foreignobject', 'mi', 'mn', 'mo', 'ms', 'mtext',
         'b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'font', 'h1', 'h2',
         'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby',
@@ -91,7 +96,7 @@ final class Minifier
     public function minify(): string
     {
         $length = strlen($this->html);
-        $this->isInHead = 1 === preg_match('/^(?:\xEF\xBB\xBF)?(?:\s|<!--.*?-->)*+<(?:!doctype|html|head)\b/is', $this->html);
+        $this->isInHead = 1 === preg_match('/^(?:\xEF\xBB\xBF)?(?:'.self::SPACE.'|<!--.*?-->)*+<(?:!doctype|html|head)\b/is', $this->html);
 
         while ($this->offset < $length) {
             if ('<' !== $this->html[$this->offset]) {
@@ -208,7 +213,7 @@ final class Minifier
 
     private function tag(string $tag, bool $isClosing, string $name, string $attributes): void
     {
-        $isSelfClosing = str_ends_with($attributes, '/');
+        $isSelfClosing = false;
         $this->isInHead = $this->isInHead && (in_array($name, self::HEAD, true) || 'body' === $name && !$isClosing);
         $id = ($isClosing ? '/' : '').$name;
 
@@ -222,7 +227,7 @@ final class Minifier
         if ($isClosing) {
             $this->write('</'.substr($tag, 2, strlen($name)).'>', strlen($tag));
         } else {
-            [$minified, $values] = $this->minifyAttributes($attributes);
+            [$minified, $values, $isSelfClosing] = $this->minifyAttributes($attributes);
             $this->write('<'.substr($tag, 1, strlen($name)).$minified.'>', strlen($tag));
         }
 
@@ -268,7 +273,7 @@ final class Minifier
         $contents = $this->readRawText($name);
 
         return str_contains($contents, '<')
-            && ($this->isMixed || 1 !== preg_match('/^\s*+<!\[CDATA\[(?:[^\]]++|\](?!\]>))*+\]\]>\s*+$/D', $contents));
+            && ($this->isMixed || 1 !== preg_match('/^'.self::SPACE.'*+<!\[CDATA\[(?:[^\]]++|\](?!\]>))*+\]\]>'.self::SPACE.'*+$/D', $contents));
     }
 
     /**
@@ -299,7 +304,7 @@ final class Minifier
     {
         $contents = $this->readRawText($name);
         $length = strlen($contents);
-        $type = strtolower(trim($attributes['type'] ?? ''));
+        $type = strtolower(trim($attributes['type'] ?? '', self::SPACES));
 
         // "<!--" changes how the end of a script is found
         if (null === $this->foreign && !str_contains($contents, '<!--')) {
@@ -327,7 +332,7 @@ final class Minifier
         $end = $this->offset;
         $isInComment = $isNested = false;
         // The end of a script does not count if it is in a comment with another "<script>"
-        $pattern = '~</'.$name.'(?=[\s/>])'.('script' === $name ? '|<!--|-->|<script(?=[\s/>])' : '').'~i';
+        $pattern = '~</'.$name.'(?=[ \t\r\n\f/>])'.('script' === $name ? '|<!--|-->|<script(?=[ \t\r\n\f/>])' : '').'~i';
 
         while (1 === preg_match($pattern, $this->html, $match, PREG_OFFSET_CAPTURE, $end)) {
             [$text, $position] = $match[0];
@@ -352,7 +357,7 @@ final class Minifier
     }
 
     /**
-     * @return array{string, array<string, string>} Code of the attributes, and their values
+     * @return array{string, array<string, string>, bool} Code of the attributes, their values, and whether the tag is self-closing
      */
     private function minifyAttributes(string $attributes): array
     {
@@ -363,21 +368,21 @@ final class Minifier
 
         while (1 === preg_match(self::ATTRIBUTE, $attributes, $match, 0, $offset)) {
             $offset += strlen($match[0]);
-            $value = $match[3] ?? null;
+            $value = $match[2] ?? null;
 
-            if (null !== $value && !$this->keepStyles && 'style' === strtolower($match[2])) {
+            if (null !== $value && !$this->keepStyles && 'style' === strtolower($match[1])) {
                 $value = StyleAttribute::minify($value);
             }
 
-            $code .= ' '.$match[2].(null === $value ? '' : '='.$value);
+            $code .= ' '.$match[1].(null === $value ? '' : '='.$value);
             $isUnquoted = null !== $value && !in_array($value[0], ['"', "'"], true);
-            $values += [strtolower($match[2]) => trim($value ?? '', '"\'')];
+            $values += [strtolower($match[1]) => trim($value ?? '', '"\'')];
         }
 
-        $rest = trim(substr($attributes, $offset));
+        // "/" would be part of a value without quotes, and it is only valid just before ">"
+        $isSelfClosing = str_ends_with(substr($attributes, $offset), '/');
 
-        // "/" would be part of a value without quotes
-        return [$code.($isUnquoted && '' !== $rest ? ' ' : '').$rest, $values];
+        return [$code.($isSelfClosing ? ($isUnquoted ? ' /' : '/') : ''), $values, $isSelfClosing];
     }
 
     private function verbatim(string $text): void

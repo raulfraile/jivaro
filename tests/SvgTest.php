@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Jivaro\Tests;
 
+use Dom\HTMLDocument;
 use Jivaro\Exception\SyntaxException;
 use Jivaro\Exception\UnsupportedException;
 use Jivaro\Minifier;
@@ -20,7 +21,7 @@ final class SvgTest extends TestCase
     public static function minifyProvider(): iterable
     {
         yield 'spaces' => ["<svg  a = 'b  c'\n >\n <g > <path /> </g >\n</svg>\n", "<svg a='b  c'><g><path/></g></svg>"];
-        yield 'empty elements' => ['<svg><g></g><title></title></svg>', '<svg><g/><title/></svg>'];
+        yield 'empty elements' => ['<svg><g></g><title></title></svg>', '<svg><g/><title></title></svg>'];
         yield 'prolog' => [
             '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg/>',
             '<svg/>',
@@ -79,6 +80,72 @@ final class SvgTest extends TestCase
     {
         self::assertSame($expected, Minifier::svg($svg));
         self::assertSame($expected, Minifier::svg($expected), 'Minifying twice gives the same result');
+    }
+
+    /**
+     * Images that are safe inside a page, and that would not be if their text was read in another way.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function insidePageProvider(): iterable
+    {
+        $image = '<img src="a" onerror="b"/>';
+
+        yield 'empty style in <foreignObject>' => ['<svg><foreignObject><style></style><!--!</style>'.$image.'--></foreignObject></svg>'];
+        yield 'empty style in <desc>' => ['<svg><desc><style></style><!--!</style>'.$image.'--></desc></svg>'];
+        yield 'upper case' => ['<svg><desc><STYLE></STYLE><!--!</style>'.$image.'--></desc></svg>'];
+        yield 'after HTML' => ['<svg><p></p><title></title><!--!</title>'.$image.'--></svg>'];
+        yield 'end in a comment' => ['<svg><p></p><style><!--</style>--><!--!</style>'.$image.'--></style></svg>'];
+        yield 'end in a comment, after a self-closing style' => ['<svg><p/><style/><!--</style>--><!--!</style>'.$image.'--></svg>'];
+        yield 'end in the comments of a CDATA section' => ['<svg><p></p><style><![CDATA[/*</style><!-- */a{content:"</style>'.str_replace('"', '', $image).'"}/*-->*/]]></style></svg>'];
+    }
+
+    #[DataProvider('insidePageProvider')]
+    public function testInsidePage(string $svg): void
+    {
+        self::assertCount(0, self::parse($svg)->querySelectorAll('[onerror]'), 'The original is safe');
+        self::assertCount(0, self::parse(Minifier::svg($svg))->querySelectorAll('[onerror]'));
+    }
+
+    private static function parse(string $html): HTMLDocument
+    {
+        return HTMLDocument::createFromString('<!DOCTYPE html><body>'.$html, LIBXML_NOERROR);
+    }
+
+    public function testVerticalTabIsNotASpace(): void
+    {
+        $this->expectException(SyntaxException::class);
+        Minifier::svg("<svg><a\x0Bonclick=\"b\"/></svg>");
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function largeProvider(): iterable
+    {
+        $namespaces = $declarations = '';
+        for ($i = 0; $i < 20_000; ++$i) {
+            $namespaces .= '<g xmlns:a'.$i.'="b">';
+            $declarations .= ' xmlns:a'.$i.'="http://www.serif.com/"';
+        }
+
+        yield 'entities' => ['<!DOCTYPE svg [<!ENTITY a "'.str_repeat('b', 100_000).'">]><svg xmlns:c="'.str_repeat('&a;', 20_000).'"/>'];
+        yield 'nested namespaces' => ['<svg>'.$namespaces.str_repeat('</g>', 20_000).'</svg>'];
+        yield 'declarations' => ['<svg><g'.$declarations.'/></svg>'];
+        yield 'nested styles' => ['<svg>'.str_repeat('<style>', 20_000).str_repeat('</style>', 20_000).'</svg>'];
+        yield 'nested metadata' => ['<svg>'.str_repeat('<metadata>', 20_000).'license'.str_repeat('</metadata>', 20_000).'</svg>'];
+    }
+
+    #[DataProvider('largeProvider')]
+    public function testTimeAndMemoryAreLinear(string $svg): void
+    {
+        $memory = memory_get_usage();
+        memory_reset_peak_usage();
+        $start = hrtime(true);
+        Minifier::svg($svg);
+
+        self::assertLessThan(1.5, (hrtime(true) - $start) / 1e9);
+        self::assertLessThan(64 * 1024 * 1024, memory_get_peak_usage() - $memory);
     }
 
     public function testKeepMetadata(): void
